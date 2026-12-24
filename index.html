@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="集卡册" />
+  <meta name="description" content="001–999 编号集卡查询与分页录入工具，支持 GitHub Gist 免费跨设备云同步。" />
+  <title>集卡册 001–999</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css?v=2" />
+</head>
+<body data-mode="browse">
+  <div class="app-shell">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="topbar-main">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+              <path d="M14.5 17.5l2 2 4-4.5"></path>
+            </svg>
+          </span>
+          <div class="brand-text">
+            <h1>集卡册</h1>
+            <span class="brand-range">001–999</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <div class="stat-pill" id="statPill" aria-live="polite">
+            <strong id="collectedCount">0</strong><span class="stat-total">/999</span>
+            <span class="stat-pct" id="collectedPct">0%</span>
+          </div>
+          <button type="button" class="sync-pill" id="syncStatusBtn" data-sync="off" aria-label="云同步状态与设置">
+            <span class="sync-dot" aria-hidden="true"></span>
+            <span id="syncStatusLabel">云同步</span>
+          </button>
+          <button type="button" class="icon-btn" id="openToolsBtn" aria-label="数据备份与工具">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12"></path>
+              <path d="M7 10l5 5 5-5"></path>
+              <path d="M5 20h14"></path>
+            </svg>
+            <span>数据</span>
+          </button>
+        </div>
+      </div>
+      <div class="progress-rail" role="progressbar" aria-label="收集进度" aria-valuemin="0" aria-valuemax="999" aria-valuenow="0" id="progressRail">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div class="edit-banner" id="editBanner" hidden>
+        <div class="edit-banner-left">
+          <span class="edit-dot" aria-hidden="true"></span>
+          <span>录入模式 · 点击卡片勾选已收集编号</span>
+        </div>
+        <span class="edit-session-note" id="editSessionNote">实时保存</span>
+      </div>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="main-content">
+      <!-- 查号栏 -->
+      <section class="search-section" aria-label="编号查询">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="M20 20l-3.5-3.5"></path>
+          </svg>
+          <input
+            type="text"
+            id="searchInput"
+            class="search-input"
+            inputmode="numeric"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="输入 001–999 查号（支持空格查多个）"
+            aria-label="输入数字查询是否已收集"
+          />
+          <button type="button" class="search-clear" id="searchClearBtn" aria-label="清空输入" hidden>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <path d="M6 6l12 12M18 6L6 18"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="search-result" id="searchResult" hidden aria-live="polite"></div>
+      </section>
+
+      <!-- 浏览态筛选栏 -->
+      <section class="filter-bar" id="filterBar" aria-label="筛选状态">
+        <div class="segmented-control" role="tablist" aria-label="收集状态筛选">
+          <button type="button" class="seg-btn is-active" role="tab" aria-selected="true" data-filter="all">
+            全部 <span class="seg-num" id="tabAllCount">999</span>
+          </button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-filter="collected">
+            已有 <span class="seg-num" id="tabCollectedCount">0</span>
+          </button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-filter="missing">
+            缺卡 <span class="seg-num" id="tabMissingCount">999</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 百位速跳条（全量浏览及录入模式可见） -->
+      <nav class="century-strip" id="centuryStrip" aria-label="按百位号段快速跳转">
+        <div class="century-scroll" id="centuryScroll"></div>
+      </nav>
+
+      <!-- 卡册分页主体 -->
+      <section class="binder-sheet" aria-label="编号卡册页">
+        <div class="sheet-header">
+          <div class="sheet-meta">
+            <h2 class="sheet-range" id="sheetRange">001 – 020</h2>
+            <span class="sheet-page-stat" id="sheetPageStat">本页已有 0/20</span>
+          </div>
+          <div class="pagesize-switch" role="group" aria-label="每页显示数量">
+            <button type="button" class="size-btn" data-size="10" aria-pressed="false">10/页</button>
+            <button type="button" class="size-btn is-active" data-size="20" aria-pressed="true">20/页</button>
+          </div>
+        </div>
+
+        <!-- 录入态本页批量操作栏 -->
+        <div class="edit-page-actions" id="editPageActions" hidden>
+          <span class="edit-tip">左右滑动可翻页</span>
+          <div class="edit-btn-group">
+            <button type="button" class="mini-btn" id="selectPageBtn">本页全选</button>
+            <button type="button" class="mini-btn mini-btn-muted" id="clearPageBtn">本页清空</button>
+          </div>
+        </div>
+
+        <!-- 卡片网格 -->
+        <div class="card-grid size-20" id="cardGrid" role="list"></div>
+
+        <!-- 空状态（仅在筛选「已有」或「缺卡」为空时显示） -->
+        <div class="empty-state" id="emptyState" hidden>
+          <p class="empty-title" id="emptyTitle">还没有已收集的编号</p>
+          <p class="empty-desc" id="emptyDesc">点击下方「录入」按钮，按每页 10 或 20 个快速勾选。</p>
+          <button type="button" class="empty-cta" id="emptyCtaBtn">开始录入</button>
+        </div>
+
+        <!-- 翻页器 -->
+        <div class="pager" id="pager">
+          <button type="button" class="pager-btn" id="prevPageBtn" aria-label="上一页">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 18l-6-6 6-6"></path>
+            </svg>
+            <span>上一页</span>
+          </button>
+          <button type="button" class="pager-indicator" id="jumpTriggerBtn" aria-label="快速跳转页码或编号">
+            <span id="pageIndicatorText">1 / 50 页</span>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9l6 6 6-6"></path>
+            </svg>
+          </button>
+          <button type="button" class="pager-btn" id="nextPageBtn" aria-label="下一页">
+            <span>下一页</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18l6-6-6-6"></path>
+            </svg>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部固定大拇指操作栏 -->
+    <footer class="bottom-bar">
+      <button type="button" class="primary-cta" id="toggleEditBtn">
+        <svg class="cta-icon" id="ctaIconEdit" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+        <svg class="cta-icon" id="ctaIconDone" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+          <path d="M20 6L9 17l-5-5"></path>
+        </svg>
+        <span id="toggleEditLabel">录入</span>
+      </button>
+    </footer>
+  </div>
+
+  <!-- 轻提示 Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span class="toast-msg" id="toastMsg"></span>
+    <button type="button" class="toast-action" id="toastActionBtn" hidden></button>
+  </div>
+
+  <!-- 弹窗 1：页码/编号快速跳转 -->
+  <div class="modal-backdrop" id="jumpModal" hidden>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="jumpModalTitle">
+      <div class="modal-header">
+        <h3 id="jumpModalTitle">快速跳转</h3>
+        <button type="button" class="modal-close" data-close="jumpModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="jump-row">
+          <label for="jumpNumberInput">跳转到指定编号（001–999）</label>
+          <div class="input-action-row">
+            <input type="text" id="jumpNumberInput" inputmode="numeric" placeholder="例如 328" />
+            <button type="button" class="solid-btn" id="jumpByNumberBtn">定位编号</button>
+          </div>
+        </div>
+        <div class="jump-row">
+          <label for="jumpPageInput" id="jumpPageLabel">跳转到指定页码（1–50）</label>
+          <div class="input-action-row">
+            <input type="text" id="jumpPageInput" inputmode="numeric" placeholder="输入页码" />
+            <button type="button" class="outline-btn" id="jumpByPageBtn">跳转页码</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 2：云同步、数据备份与批量工具 -->
+  <div class="modal-backdrop" id="toolsModal" hidden>
+    <div class="modal-sheet modal-sheet-tall" role="dialog" aria-modal="true" aria-labelledby="toolsModalTitle">
+      <div class="modal-header">
+        <h3 id="toolsModalTitle">云同步与数据工具</h3>
+        <button type="button" class="modal-close" data-close="toolsModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-tabs modal-tabs-3" role="tablist">
+        <button type="button" class="modal-tab is-active" role="tab" aria-selected="true" data-tool-tab="sync">云同步</button>
+        <button type="button" class="modal-tab" role="tab" aria-selected="false" data-tool-tab="backup">本地备份</button>
+        <button type="button" class="modal-tab" role="tab" aria-selected="false" data-tool-tab="batch">批量 / 清单</button>
+      </div>
+
+      <!-- 面板 0：GitHub Gist 免费云同步 -->
+      <div class="modal-body" id="panelSync">
+        <!-- 未连接状态 -->
+        <div id="syncSetupView" class="sync-stack">
+          <div class="info-banner">
+            通过 <strong>GitHub 私有 Gist</strong> 免费跨设备自动同步，仅需勾选 <code>gist</code> 权限，永久免费不休眠，数据仅保存在你个人账号下。
+          </div>
+
+          <div class="tool-block">
+            <div class="tool-block-head">
+              <h4>首次配置：连接 GitHub Token</h4>
+              <span class="tool-hint">填好后会自动查找或新建云端私密存档，无需手建 Gist</span>
+            </div>
+            <details class="guide-box">
+              <summary>30 秒获取免费 Token 步骤</summary>
+              <ol class="guide-steps">
+                <li>点击前往 <a href="https://github.com/settings/tokens/new?scopes=gist&description=CardBinder999" target="_blank" rel="noopener noreferrer">GitHub Token 创建页</a>（已预选 <code>gist</code> 权限）。</li>
+                <li>Expiration 建议选 <strong>No expiration</strong>（或 1 年），拉到底点绿色 <strong>Generate token</strong>。</li>
+                <li>复制生成的 <code>ghp_...</code> 字符串粘贴到下方即可。</li>
+              </ol>
+            </details>
+            <div class="field-group">
+              <label for="gistTokenInput">GitHub Token（仅需 gist 权限）</label>
+              <div class="password-wrap">
+                <input type="password" id="gistTokenInput" class="field-input" autocomplete="off" spellcheck="false" placeholder="粘贴 ghp_... 或 github_pat_..." />
+                <button type="button" class="toggle-eye-btn" id="toggleTokenVisBtn" aria-label="显示或隐藏 Token">显示</button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label for="gistIdInput">Gist ID（可选，留空自动查找或新建）</label>
+              <input type="text" id="gistIdInput" class="field-input" autocomplete="off" spellcheck="false" placeholder="留空即可自动绑定" />
+            </div>
+            <button type="button" class="solid-btn" id="connectGistBtn">连接并同步云端</button>
+          </div>
+
+          <div class="tool-block">
+            <div class="tool-block-head">
+              <h4>第二台设备：粘贴配对码秒连</h4>
+              <span class="tool-hint">从已配置的电脑或手机复制 <code>JKP1:...</code> 配对码粘贴到这里</span>
+            </div>
+            <textarea id="pairingCodeInput" class="text-area" rows="2" autocomplete="off" spellcheck="false" placeholder="粘贴 JKP1:... 配对码"></textarea>
+            <button type="button" class="outline-btn" id="connectPairingBtn">使用配对码连接</button>
+          </div>
+        </div>
+
+        <!-- 已连接状态 -->
+        <div id="syncConnectedView" class="sync-stack" hidden>
+          <div class="sync-card" id="syncStatusCard" data-sync="synced">
+            <div class="sync-card-top">
+              <div class="sync-card-title">
+                <span class="sync-dot" aria-hidden="true"></span>
+                <strong id="syncDetailState">已与云端同步</strong>
+              </div>
+              <span class="sync-time" id="syncLastTime">尚未同步</span>
+            </div>
+            <div class="sync-card-meta">
+              <span>云端存档：<code id="syncGistIdText">—</code></span>
+              <a id="syncGistLink" href="#" target="_blank" rel="noopener noreferrer" hidden>在 GitHub 查看</a>
+            </div>
+            <p class="sync-error-msg" id="syncErrorMsg" hidden></p>
+          </div>
+
+          <div class="btn-row">
+            <button type="button" class="solid-btn" id="syncNowBtn">立即同步</button>
+            <button type="button" class="outline-btn" id="copyPairingCodeBtn">复制手机配对码</button>
+          </div>
+
+          <div class="info-banner">
+            <strong>跨设备配对提示：</strong>点击「复制手机配对码」，通过微信「文件传输助手」发到另一台设备并粘贴即可自动同步。配对码内含私密 Token，请勿分享给他人。
+          </div>
+
+          <div class="tool-block">
+            <div class="tool-block-head">
+              <h4>手动方向覆盖与管理</h4>
+              <span class="tool-hint">平时打开页面与录卡后会自动同步，仅在需要强制对齐时使用</span>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="outline-btn" id="forcePullBtn">以云端为准</button>
+              <button type="button" class="outline-btn" id="forcePushBtn">以本机覆盖云端</button>
+            </div>
+            <button type="button" class="danger-outline-btn" id="disconnectSyncBtn">断开云同步（保留本地数据）</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 面板 A：本地备份与恢复 -->
+      <div class="modal-body" id="panelBackup" hidden>
+        <div class="info-banner" id="storageStatusBanner">
+          数据自动保存在当前浏览器本地。离线时也可正常录卡；更换设备时可通过云同步或下方备份码迁移。
+        </div>
+
+        <div class="tool-block">
+          <div class="tool-block-head">
+            <h4>导出备份码</h4>
+            <span class="tool-hint">紧凑校验串，可离线存档与恢复</span>
+          </div>
+          <div class="code-box" id="backupCodePreview"></div>
+          <div class="btn-row">
+            <button type="button" class="solid-btn" id="copyBackupCodeBtn">复制备份码</button>
+            <button type="button" class="outline-btn" id="downloadJsonBtn">下载 JSON 文件</button>
+          </div>
+        </div>
+
+        <div class="tool-block">
+          <div class="tool-block-head">
+            <h4>恢复数据</h4>
+            <span class="tool-hint">粘贴备份码，或选择 JSON 文件</span>
+          </div>
+          <textarea id="restoreInput" class="text-area" rows="3" placeholder="粘贴 JK1:... 备份码或 JSON 内容"></textarea>
+          <div class="btn-row">
+            <button type="button" class="solid-btn" id="restoreFromTextBtn">覆盖恢复</button>
+            <label class="outline-btn file-label">
+              导入 JSON 文件
+              <input type="file" id="importJsonFile" accept=".json,application/json,text/plain" hidden />
+            </label>
+          </div>
+        </div>
+
+        <div class="tool-block danger-block">
+          <div class="tool-block-head">
+            <h4>清空全部记录</h4>
+            <span class="tool-hint">清除所有 001–999 已收集标记</span>
+          </div>
+          <button type="button" class="danger-btn" id="resetAllBtn">清空所有记录</button>
+        </div>
+      </div>
+
+      <!-- 面板 B：批量录卡与缺卡清单 -->
+      <div class="modal-body" id="panelBatch" hidden>
+        <div class="tool-block">
+          <div class="tool-block-head">
+            <h4>批量粘贴录入</h4>
+            <span class="tool-hint">支持空格、逗号、换行及区间（如 1-15 042 108）</span>
+          </div>
+          <textarea id="batchInput" class="text-area" rows="3" placeholder="例如：1 5 12-20 088 234"></textarea>
+          <div class="batch-preview" id="batchPreview">输入编号后自动识别数量</div>
+          <div class="btn-row">
+            <button type="button" class="solid-btn" id="batchAddBtn">批量标记已有</button>
+            <button type="button" class="outline-btn" id="batchRemoveBtn">批量取消收集</button>
+          </div>
+        </div>
+
+        <div class="tool-block">
+          <div class="tool-block-head">
+            <h4>复制编号清单（发群换卡/收卡）</h4>
+            <label class="inline-check">
+              <input type="checkbox" id="mergeRangeToggle" />
+              <span>合并连续区间（如 001-005）</span>
+            </label>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="solid-btn" id="copyMissingListBtn">复制缺卡编号</button>
+            <button type="button" class="outline-btn" id="copyCollectedListBtn">复制已有编号</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 同步冲突选择对话框（两台设备离线同时改动时出现） -->
+  <div class="modal-backdrop" id="conflictModal" hidden>
+    <div class="confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="conflictTitle" aria-describedby="conflictDesc">
+      <h3 id="conflictTitle">发现云端与本机记录不同</h3>
+      <p id="conflictDesc"></p>
+      <div class="conflict-actions">
+        <button type="button" class="solid-btn" id="conflictMergeBtn">合并两边已收集（推荐）</button>
+        <div class="btn-row">
+          <button type="button" class="outline-btn" id="conflictCloudBtn">采用云端</button>
+          <button type="button" class="outline-btn" id="conflictLocalBtn">采用本机</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 二次确认对话框（清空/恢复） -->
+  <div class="modal-backdrop" id="confirmModal" hidden>
+    <div class="confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmDesc">
+      <h3 id="confirmTitle">确认操作</h3>
+      <p id="confirmDesc"></p>
+      <div class="confirm-actions">
+        <button type="button" class="outline-btn" id="confirmCancelBtn">取消</button>
+        <button type="button" class="danger-btn" id="confirmOkBtn">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js?v=2"></script>
+</body>
+</html>
