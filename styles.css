@@ -1,27 +1,39 @@
 :root {
-  /* 物理卡册色板：冷灰底板 + 素白卡页 + 翡翠已收集印章 + 钴蓝录入交互 */
-  --bg-desk: #E2E8F0;
-  --bg-page: #EEF2F6;
+  /* 瑞幸标签卡册色板：瑞幸经典蓝 + 冰奶白底 + 烘培拿铁咖录入态 */
+  --luckin-blue: #0022AB;
+  --luckin-deep: #00187D;
+  --luckin-bright: #163DD6;
+  --luckin-soft: #E9EFFF;
+  --latte-gold: #E4A85B;
+  --espresso: #7C441E;
+  --espresso-deep: #5E3214;
+  --espresso-soft: #FBF1E8;
+
+  --bg-desk: #DDE4F4;
+  --bg-page: #F2F5FC;
   --surface: #FFFFFF;
-  --surface-subtle: #F4F7FA;
-  --slot-empty-bg: #F5F7FA;
-  --slot-empty-border: #D1DBE6;
-  --slot-empty-hover: #EBF0F6;
+  --surface-subtle: #F3F6FD;
+  --slot-empty-bg: #F6F8FE;
+  --slot-empty-border: #CFDAEE;
+  --slot-empty-hover: #EBF0FC;
 
-  --ink: #15202B;
-  --ink-secondary: #4B5D70;
-  --ink-muted: #76879A;
-  --border: #DCE4EE;
-  --border-strong: #C3D0DF;
+  --ink: #121E3D;
+  --ink-secondary: #465778;
+  --ink-muted: #7484A3;
+  --border: #D9E2F3;
+  --border-strong: #BCC9E3;
 
-  --collected: #0E7C66;
-  --collected-deep: #09614F;
-  --collected-soft: #E3F5F0;
-  --collected-border: #0C6B58;
+  --collected: var(--luckin-blue);
+  --collected-deep: var(--luckin-deep);
+  --collected-soft: var(--luckin-soft);
+  --collected-border: #001A8C;
 
-  --action: #1D4ED8;
-  --action-deep: #1E40AF;
-  --action-soft: #EAF1FF;
+  --action: var(--luckin-blue);
+  --action-deep: var(--luckin-deep);
+  --action-soft: var(--luckin-soft);
+
+  --sync-ok: #0F7A5A;
+  --sync-ok-soft: #E5F6F0;
 
   --danger: #C83232;
   --danger-soft: #FDECEC;
@@ -100,36 +112,38 @@ textarea:focus-visible {
   }
 }
 
-/* 顶部导航栏 */
+/* 顶部瑞幸小蓝杯主题导航栏 */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: var(--surface);
+  background: linear-gradient(135deg, #0029C7 0%, #001B8C 100%);
+  color: #FFFFFF;
   padding-top: var(--safe-top);
-  border-bottom: 1px solid var(--border);
+  box-shadow: 0 2px 10px rgba(0, 27, 140, 0.16);
 }
 
 .topbar-main {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: 8px;
+  padding: 10px 13px;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
 }
 
 .brand-mark {
   width: 32px;
   height: 32px;
-  border-radius: 9px;
-  background: var(--ink);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   color: #FFFFFF;
   display: inline-flex;
   align-items: center;
@@ -138,7 +152,9 @@ textarea:focus-visible {
 }
 
 body[data-mode="edit"] .brand-mark {
-  background: var(--action);
+  background: var(--latte-gold);
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #2B170B;
 }
 
 .brand-text {
@@ -150,16 +166,17 @@ body[data-mode="edit"] .brand-mark {
 
 .brand-text h1 {
   margin: 0;
-  font-size: 1.08rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #FFFFFF;
   white-space: nowrap;
 }
 
 .brand-range {
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 600;
-  color: var(--ink-muted);
+  color: rgba(255, 255, 255, 0.72);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -177,29 +194,30 @@ body[data-mode="edit"] .brand-mark {
   gap: 2px;
   padding: 5px 9px;
   border-radius: 999px;
-  background: var(--collected-soft);
-  color: var(--collected-deep);
-  font-size: 0.84rem;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #FFFFFF;
+  font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .stat-pill strong {
-  font-size: 0.94rem;
+  font-size: 0.92rem;
   font-weight: 800;
 }
 
 .stat-total {
-  color: var(--collected);
+  color: rgba(255, 255, 255, 0.78);
   font-weight: 600;
-  font-size: 0.76rem;
+  font-size: 0.74rem;
 }
 
 .stat-pct {
   margin-left: 4px;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  opacity: 0.85;
+  color: var(--latte-gold);
 }
 
 /* 顶部云同步状态胶囊 */
@@ -207,39 +225,39 @@ body[data-mode="edit"] .brand-mark {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 32px;
+  height: 31px;
   padding: 0 9px;
   border-radius: 999px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  color: var(--ink-secondary);
-  font-size: 0.76rem;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #FFFFFF;
+  font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .sync-pill:active {
-  background: var(--border);
+  opacity: 0.85;
 }
 
 .sync-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #94A3B8;
+  background: rgba(255, 255, 255, 0.6);
   flex-shrink: 0;
 }
 
 .sync-pill[data-sync="synced"] {
-  background: var(--collected-soft);
-  border-color: rgba(14, 124, 102, 0.25);
-  color: var(--collected-deep);
+  background: #FFFFFF;
+  border-color: #FFFFFF;
+  color: var(--sync-ok);
 }
 
 .sync-pill[data-sync="synced"] .sync-dot,
 .sync-card[data-sync="synced"] .sync-dot {
-  background: var(--collected);
+  background: var(--sync-ok);
 }
 
 .sync-pill[data-sync="syncing"],
@@ -266,9 +284,9 @@ body[data-mode="edit"] .brand-mark {
 }
 
 .sync-pill[data-sync="error"] {
-  background: var(--danger-soft);
-  border-color: rgba(200, 50, 50, 0.28);
-  color: var(--danger);
+  background: #FEE2E2;
+  border-color: #FCA5A5;
+  color: #B91C1C;
 }
 
 .sync-pill[data-sync="error"] .sync-dot,
@@ -280,45 +298,45 @@ body[data-mode="edit"] .brand-mark {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 32px;
+  height: 31px;
   padding: 0 9px;
   border-radius: 999px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  color: var(--ink-secondary);
-  font-size: 0.78rem;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #FFFFFF;
+  font-size: 0.76rem;
   font-weight: 600;
   white-space: nowrap;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  transition: background-color 0.14s ease;
 }
 
 .icon-btn:active {
-  background: var(--border);
+  background: rgba(255, 255, 255, 0.26);
 }
 
-/* 顶部进度条 */
+/* 顶部咖啡拉花金进度条 */
 .progress-rail {
-  height: 3px;
+  height: 3.5px;
   width: 100%;
-  background: #E2E9F0;
+  background: rgba(0, 12, 70, 0.36);
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
   width: 0%;
-  background: var(--collected);
+  background: linear-gradient(90deg, #E8B46C 0%, #F5CFA0 100%);
   transition: width 0.22s ease;
 }
 
-/* 录入模式状态条 */
+/* 录入模式状态条：温暖烤豆咖，与瑞幸蓝卡槽清晰区隔 */
 .edit-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding: 7px 14px;
-  background: var(--action);
+  background: var(--espresso);
   color: #FFFFFF;
   font-size: 0.8rem;
   font-weight: 600;
@@ -334,7 +352,7 @@ body[data-mode="edit"] .brand-mark {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #93C5FD;
+  background: var(--latte-gold);
   flex-shrink: 0;
 }
 
@@ -658,64 +676,68 @@ body[data-mode="edit"] .brand-mark {
 }
 
 .century-pill.is-active {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--luckin-blue);
+  border-color: var(--luckin-blue);
   color: #FFFFFF;
 }
 
 body[data-mode="edit"] .century-pill.is-active {
-  background: var(--action);
-  border-color: var(--action);
+  background: var(--espresso);
+  border-color: var(--espresso);
 }
 
-/* 卡册主体页 */
+/* 瑞幸标签卡册主体页 */
 .binder-sheet {
   background: var(--surface);
   border: 1px solid var(--border);
+  border-top: 3px solid var(--luckin-blue);
   border-radius: var(--radius-lg);
   padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 10px;
+  box-shadow: 0 2px 10px rgba(0, 34, 171, 0.04);
 }
 
 body[data-mode="edit"] .binder-sheet {
-  border-color: rgba(29, 78, 216, 0.35);
-  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.08);
+  border-color: rgba(124, 68, 30, 0.32);
+  border-top-color: var(--espresso);
+  box-shadow: 0 0 0 2px rgba(124, 68, 30, 0.08);
 }
 
 .sheet-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .sheet-meta {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
 .sheet-range {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.98rem;
   font-weight: 800;
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
+  white-space: nowrap;
 }
 
 .sheet-page-stat {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* 10/页 与 20/页 切换器 */
+/* 20/页 · 50/页 · 100/页 三档切换器 */
 .pagesize-switch {
   display: inline-flex;
   background: var(--surface-subtle);
@@ -726,23 +748,72 @@ body[data-mode="edit"] .binder-sheet {
 }
 
 .size-btn {
-  height: 28px;
-  padding: 0 9px;
+  height: 27px;
+  padding: 0 7px;
   border-radius: 7px;
-  font-size: 0.77rem;
+  font-size: 0.73rem;
   font-weight: 700;
   color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .size-btn.is-active {
-  background: var(--ink);
+  background: var(--luckin-blue);
   color: #FFFFFF;
 }
 
 body[data-mode="edit"] .size-btn.is-active {
-  background: var(--action);
+  background: var(--espresso);
+}
+
+/* 颜色图例条（纯色标注已收集/未收集，省去重复文字） */
+.color-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 4px;
+  border-bottom: 1px dashed var(--border);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.legend-items {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.legend-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: var(--slot-empty-bg);
+  border: 1.5px solid var(--slot-empty-border);
+  display: inline-block;
+}
+
+.legend-swatch.is-collected {
+  background: var(--luckin-blue);
+  border-color: var(--luckin-deep);
+}
+
+.legend-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--luckin-blue);
+  background: var(--luckin-soft);
+  padding: 1px 7px;
+  border-radius: 999px;
 }
 
 /* 录入态本页快捷栏 */
@@ -753,13 +824,13 @@ body[data-mode="edit"] .size-btn.is-active {
   gap: 8px;
   padding: 7px 10px;
   border-radius: 10px;
-  background: var(--action-soft);
+  background: var(--espresso-soft);
 }
 
 .edit-tip {
   font-size: 0.76rem;
   font-weight: 600;
-  color: var(--action-deep);
+  color: var(--espresso-deep);
 }
 
 .edit-btn-group {
@@ -774,8 +845,8 @@ body[data-mode="edit"] .size-btn.is-active {
   font-size: 0.76rem;
   font-weight: 700;
   background: var(--surface);
-  color: var(--action);
-  border: 1px solid rgba(29, 78, 216, 0.22);
+  color: var(--espresso);
+  border: 1px solid rgba(124, 68, 30, 0.26);
 }
 
 .mini-btn-muted {
@@ -787,10 +858,10 @@ body[data-mode="edit"] .size-btn.is-active {
   transform: scale(0.96);
 }
 
-/* 卡片槽位网格 */
+/* 卡片槽位网格（20 / 50 / 100 三档纯色标示） */
 .card-grid {
   display: grid;
-  gap: 8px;
+  gap: 7px;
   user-select: none;
   -webkit-user-select: none;
   touch-action: pan-y;
@@ -798,104 +869,109 @@ body[data-mode="edit"] .size-btn.is-active {
 
 .card-grid.size-20 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 
-.card-grid.size-10 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
+.card-grid.size-50 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
 }
 
-/* 单个卡槽（物理插袋质感） */
+.card-grid.size-100 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+/* 单个瑞幸标签卡槽（纯色标注：浅冰白未收集 / 瑞幸经典蓝已收集） */
 .card-slot {
   position: relative;
   display: flex;
-  border-radius: 12px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
   border: 1.5px solid var(--slot-empty-border);
   background: var(--slot-empty-bg);
-  color: var(--ink);
+  color: var(--ink-secondary);
   transition: transform 0.1s ease, background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
-/* 20/页 竖屏紧凑方卡 */
+/* 20/页：4×5 舒展大卡 */
 .card-grid.size-20 .card-slot {
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 58px;
-  padding: 8px 4px;
-  gap: 2px;
+  min-height: 50px;
+  border-radius: 12px;
 }
 
-/* 10/页 大号拇指卡 */
-.card-grid.size-10 .card-slot {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 58px;
-  padding: 0 14px;
+/* 50/页：5×10 紧凑一屏尽览 */
+.card-grid.size-50 .card-slot {
+  min-height: 32px;
+  border-radius: 8px;
+}
+
+/* 100/页：5×20 高效批量核对 */
+.card-grid.size-100 .card-slot {
+  min-height: 34px;
+  border-radius: 8px;
 }
 
 .card-slot .slot-num {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
-  line-height: 1.1;
+  line-height: 1;
 }
 
 .card-grid.size-20 .slot-num {
-  font-size: 1.05rem;
+  font-size: 1.08rem;
 }
 
-.card-grid.size-10 .slot-num {
-  font-size: 1.24rem;
+.card-grid.size-50 .slot-num {
+  font-size: 0.88rem;
 }
 
-.slot-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--ink-muted);
+.card-grid.size-100 .slot-num {
+  font-size: 0.85rem;
 }
 
-.card-grid.size-20 .slot-state {
-  font-size: 0.66rem;
-}
-
-.slot-check {
-  display: none;
-}
-
-/* 已收集状态：翡翠印章质感 */
+/* 已收集状态：瑞幸经典蓝 + 顶部微光泽 + 右上角点亮标记 */
 .card-slot.is-collected {
-  background: var(--collected);
+  background: linear-gradient(180deg, #092FD0 0%, #0020A6 100%);
   border-color: var(--collected-border);
   color: #FFFFFF;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  box-shadow: 0 2px 6px rgba(0, 34, 171, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 
-.card-slot.is-collected .slot-state {
-  color: rgba(255, 255, 255, 0.92);
+.card-slot.is-collected::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--latte-gold);
 }
 
-.card-slot.is-collected .slot-check {
-  display: inline-flex;
+.card-grid.size-50 .card-slot.is-collected::after,
+.card-grid.size-100 .card-slot.is-collected::after {
+  top: 4px;
+  right: 4px;
+  width: 4px;
+  height: 4px;
 }
 
-/* 录入态微调：突出可点选感 */
+/* 录入态未选卡槽：轻虚线杯贴待填感 */
 body[data-mode="edit"] .card-slot:not(.is-collected) {
   border-style: dashed;
-  border-color: #B4C5D8;
-  background: #FAFCFF;
+  border-color: #B3C2E3;
+  background: #FAFBFD;
 }
 
 body[data-mode="edit"] .card-slot:active {
-  transform: scale(0.95);
+  transform: scale(0.94);
 }
 
 body[data-mode="browse"] .card-slot:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 /* 搜索定位脉冲高亮 */
@@ -1022,7 +1098,7 @@ body[data-mode="browse"] .card-slot:active {
   width: 100%;
   height: 50px;
   border-radius: 14px;
-  background: var(--action);
+  background: linear-gradient(135deg, #0029C7 0%, #001B8C 100%);
   color: #FFFFFF;
   font-size: 1rem;
   font-weight: 700;
@@ -1031,7 +1107,7 @@ body[data-mode="browse"] .card-slot:active {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: 0 4px 12px rgba(29, 78, 216, 0.24);
+  box-shadow: 0 4px 12px rgba(0, 34, 171, 0.28);
   transition: transform 0.1s ease, background-color 0.16s ease, box-shadow 0.16s ease;
 }
 
@@ -1040,8 +1116,8 @@ body[data-mode="browse"] .card-slot:active {
 }
 
 body[data-mode="edit"] .primary-cta {
-  background: var(--collected);
-  box-shadow: 0 4px 12px rgba(14, 124, 102, 0.24);
+  background: linear-gradient(135deg, #8B4E23 0%, #6D3A17 100%);
+  box-shadow: 0 4px 12px rgba(124, 68, 30, 0.28);
 }
 
 /* Toast 提示 */
@@ -1267,8 +1343,8 @@ body[data-mode="edit"] .primary-cta {
 }
 
 .sync-card[data-sync="synced"] {
-  background: var(--collected-soft);
-  border-color: rgba(14, 124, 102, 0.25);
+  background: var(--sync-ok-soft);
+  border-color: rgba(15, 122, 90, 0.25);
 }
 
 .sync-card[data-sync="error"] {
@@ -1570,14 +1646,13 @@ body[data-mode="edit"] .primary-cta {
   .brand-mark {
     width: 28px;
     height: 28px;
-    border-radius: 8px;
   }
   .brand-text h1 {
-    font-size: 1rem;
+    font-size: 0.96rem;
   }
   .stat-pill {
     padding: 4px 7px;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
   }
   .sync-pill {
     padding: 0 7px;
@@ -1585,7 +1660,17 @@ body[data-mode="edit"] .primary-cta {
   }
   .icon-btn {
     padding: 0 7px;
-    font-size: 0.74rem;
+    font-size: 0.72rem;
+  }
+  .sheet-range {
+    font-size: 0.9rem;
+  }
+  .sheet-page-stat {
+    font-size: 0.72rem;
+  }
+  .size-btn {
+    padding: 0 5.5px;
+    font-size: 0.7rem;
   }
   .pager-btn {
     padding: 0 10px;
@@ -1605,14 +1690,14 @@ body[data-mode="edit"] .primary-cta {
     gap: 6px;
   }
   .card-grid.size-20 .card-slot {
-    min-height: 50px;
+    min-height: 44px;
   }
   .card-grid.size-20 .slot-num {
     font-size: 0.96rem;
   }
 }
 
-/* 偏矮竖屏手机（如 360×740）确保单屏收齐全部 20 槽位与翻页栏 */
+/* 偏矮竖屏手机（如 360×740）保持紧凑舒适 */
 @media (max-height: 760px) {
   .main-content {
     padding: 9px 10px calc(76px + var(--safe-bottom));
@@ -1623,17 +1708,19 @@ body[data-mode="edit"] .primary-cta {
   }
   .binder-sheet {
     padding: 10px;
-    gap: 9px;
+    gap: 8px;
   }
   .card-grid.size-20 {
     gap: 6px;
   }
   .card-grid.size-20 .card-slot {
-    min-height: 50px;
-    padding: 6px 4px;
+    min-height: 44px;
   }
-  .card-grid.size-10 .card-slot {
-    min-height: 52px;
+  .card-grid.size-50 .card-slot {
+    min-height: 33px;
+  }
+  .card-grid.size-100 .card-slot {
+    min-height: 31px;
   }
   .pager-btn,
   .pager-indicator {

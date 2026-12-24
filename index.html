@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="theme-color" content="#0022AB" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="集卡册" />
-  <meta name="description" content="001–999 编号集卡查询与分页录入工具，支持 GitHub Gist 免费跨设备云同步。" />
-  <title>集卡册 001–999</title>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="瑞幸集卡" />
+  <meta name="description" content="瑞幸标签卡 001–999 收集查询与分页录入工具，支持 GitHub Gist 免费跨设备云同步。" />
+  <title>瑞幸集卡册 001–999</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
 </head>
 <body data-mode="browse">
   <div class="app-shell">
@@ -21,15 +21,20 @@
       <div class="topbar-main">
         <div class="brand">
           <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-              <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-              <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-              <path d="M14.5 17.5l2 2 4-4.5"></path>
+            <svg viewBox="0 0 36 36" width="22" height="22" fill="none">
+              <g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15.2 13.8 C13.6 11.4, 11.4 9.5, 9.2 7"/>
+                <path d="M12.8 10.8 L12.8 7.5"/>
+                <path d="M11 9.2 L7.8 9.6"/>
+                <path d="M20.8 13.8 C22.4 11.4, 24.6 9.5, 26.8 7"/>
+                <path d="M23.2 10.8 L23.2 7.5"/>
+                <path d="M25 9.2 L28.2 9.6"/>
+              </g>
+              <path d="M13.6 15.6 L10.2 13.8 C9.4 15.8, 10.6 17.6, 13.1 18 L14.2 22.8 C15 25.8, 16.4 27.6, 18 27.6 C19.6 27.6, 21 25.8, 21.8 22.8 L22.9 18 C25.4 17.6, 26.6 15.8, 25.8 13.8 L22.4 15.6 C21.1 14.4, 19.6 13.8, 18 13.8 C16.4 13.8, 14.9 14.4, 13.6 15.6 Z" fill="currentColor"/>
             </svg>
           </span>
           <div class="brand-text">
-            <h1>集卡册</h1>
+            <h1>瑞幸集卡</h1>
             <span class="brand-range">001–999</span>
           </div>
         </div>
@@ -80,7 +85,7 @@
             inputmode="numeric"
             autocomplete="off"
             spellcheck="false"
-            placeholder="输入 001–999 查号（支持空格查多个）"
+            placeholder="输入 001–999 查卡（支持空格查多个）"
             aria-label="输入数字查询是否已收集"
           />
           <button type="button" class="search-clear" id="searchClearBtn" aria-label="清空输入" hidden>
@@ -117,12 +122,22 @@
         <div class="sheet-header">
           <div class="sheet-meta">
             <h2 class="sheet-range" id="sheetRange">001 – 020</h2>
-            <span class="sheet-page-stat" id="sheetPageStat">本页已有 0/20</span>
+            <span class="sheet-page-stat" id="sheetPageStat">已有 0/20</span>
           </div>
           <div class="pagesize-switch" role="group" aria-label="每页显示数量">
-            <button type="button" class="size-btn" data-size="10" aria-pressed="false">10/页</button>
             <button type="button" class="size-btn is-active" data-size="20" aria-pressed="true">20/页</button>
+            <button type="button" class="size-btn" data-size="50" aria-pressed="false">50/页</button>
+            <button type="button" class="size-btn" data-size="100" aria-pressed="false">100/页</button>
           </div>
+        </div>
+
+        <!-- 颜色图例（省去卡面文字，一屏看更多） -->
+        <div class="color-legend" aria-hidden="true">
+          <div class="legend-items">
+            <span class="legend-item"><i class="legend-swatch is-collected"></i>已收集</span>
+            <span class="legend-item"><i class="legend-swatch"></i>未收集</span>
+          </div>
+          <span class="legend-tag">瑞幸标签卡</span>
         </div>
 
         <!-- 录入态本页批量操作栏 -->
@@ -140,7 +155,7 @@
         <!-- 空状态（仅在筛选「已有」或「缺卡」为空时显示） -->
         <div class="empty-state" id="emptyState" hidden>
           <p class="empty-title" id="emptyTitle">还没有已收集的编号</p>
-          <p class="empty-desc" id="emptyDesc">点击下方「录入」按钮，按每页 10 或 20 个快速勾选。</p>
+          <p class="empty-desc" id="emptyDesc">点击下方「录入」按钮，可在每页 20 / 50 / 100 个中直接勾选。</p>
           <button type="button" class="empty-cta" id="emptyCtaBtn">开始录入</button>
         </div>
 
@@ -414,6 +429,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=3"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>

@@ -1,13 +1,13 @@
 {
-  "name": "集卡册 001–999",
-  "short_name": "集卡册",
-  "description": "记录与查询 001–999 编号收集进度的竖屏手机工具",
+  "name": "瑞幸集卡册 001–999",
+  "short_name": "瑞幸集卡",
+  "description": "瑞幸标签卡 001–999 收集查询与分页录入工具，支持 GitHub Gist 免费云同步",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#EEF2F6",
-  "theme_color": "#FFFFFF",
+  "background_color": "#F2F5FC",
+  "theme_color": "#0022AB",
   "icons": [
     {
       "src": "./icon.svg",

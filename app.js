@@ -2,6 +2,7 @@
   'use strict';
 
   const TOTAL_CARDS = 999;
+  const PAGE_SIZES = [20, 50, 100];
   const STORAGE_KEY_DATA = 'card_binder_999_bits_v1';
   const STORAGE_KEY_PREFS = 'card_binder_999_prefs_v1';
   const STORAGE_KEY_SYNC_CFG = 'card_binder_999_gist_cfg_v1';
@@ -525,7 +526,7 @@
       const rawPrefs = localStorage.getItem(STORAGE_KEY_PREFS);
       if (rawPrefs) {
         const prefs = JSON.parse(rawPrefs);
-        if (prefs.pageSize === 10 || prefs.pageSize === 20) state.pageSize = prefs.pageSize;
+        if (PAGE_SIZES.includes(prefs.pageSize)) state.pageSize = prefs.pageSize;
         if (Number.isInteger(prefs.page) && prefs.page >= 1) state.page = prefs.page;
       }
 
@@ -1086,13 +1087,13 @@
       els.sheetPageStat.textContent = '0 张';
 
       if (state.filter === 'collected') {
-        els.emptyTitle.textContent = '还没有记录任何编号';
-        els.emptyDesc.textContent = '点击下方「录入」按钮，可在每页 10 个或 20 个中直接勾选。';
+        els.emptyTitle.textContent = '还没有记录任何标签卡';
+        els.emptyDesc.textContent = '点击下方「录入」按钮，可在每页 20 / 50 / 100 个中直接勾选。';
         els.emptyCtaBtn.textContent = '去录入';
         els.emptyCtaBtn.hidden = false;
       } else {
-        els.emptyTitle.textContent = '001–999 已全部收集完成';
-        els.emptyDesc.textContent = '全套 999 个编号均已点亮，太棒了。';
+        els.emptyTitle.textContent = '001–999 瑞幸标签卡已全部集齐';
+        els.emptyDesc.textContent = '全套 999 张均已点亮，太棒了。';
         els.emptyCtaBtn.hidden = true;
       }
       return;
@@ -1110,7 +1111,7 @@
       for (const n of items) {
         if (isCollected(n)) pageCollected++;
       }
-      els.sheetPageStat.textContent = `本页已有 ${pageCollected}/${items.length}`;
+      els.sheetPageStat.textContent = `已有 ${pageCollected}/${items.length}`;
       updateCenturyHighlight(firstNum);
     } else {
       const label = state.filter === 'collected' ? '已有' : '缺卡';
@@ -1134,17 +1135,7 @@
       numSpan.className = 'slot-num';
       numSpan.textContent = pad3(num);
 
-      const stateSpan = document.createElement('span');
-      stateSpan.className = 'slot-state';
-      if (owned) {
-        stateSpan.innerHTML =
-          '<span class="slot-check" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg></span><span>已有</span>';
-      } else {
-        stateSpan.textContent = state.mode === 'edit' ? '未选' : '未收集';
-      }
-
       btn.appendChild(numSpan);
-      btn.appendChild(stateSpan);
       frag.appendChild(btn);
     }
 
@@ -1262,7 +1253,7 @@
   }
 
   function changePageSize(newSize) {
-    if (newSize !== 10 && newSize !== 20) return;
+    if (!PAGE_SIZES.includes(newSize)) return;
     if (state.pageSize === newSize) return;
     const firstIndex = (state.page - 1) * state.pageSize;
     state.pageSize = newSize;
