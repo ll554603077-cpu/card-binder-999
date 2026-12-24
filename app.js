@@ -293,13 +293,23 @@
   }
 
   function base64UrlToBytes(str) {
-    const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4);
+    const clean = str.replace(/=+$/, '');
+    const padded = clean.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((clean.length + 3) % 4);
     const binary = atob(padded);
     const out = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) {
       out[i] = binary.charCodeAt(i);
     }
     return out;
+  }
+
+  function utf8BytesToString(bytes) {
+    if (typeof TextDecoder !== 'undefined') {
+      return new TextDecoder().decode(bytes);
+    }
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return decodeURIComponent(escape(binary));
   }
 
   function encodeBackupCode(bitArray) {
@@ -316,10 +326,13 @@
   }
 
   function decodeBackupCode(codeStr) {
-    const trimmed = (codeStr || '').trim();
-    if (!trimmed.startsWith('JK1:')) return null;
+    const cleaned = String(codeStr || '')
+      .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+      .replace(/：/g, ':');
+    const match = cleaned.match(/JK1\s*:\s*([A-Za-z0-9\-_+=]+)/i);
+    if (!match) return null;
     try {
-      const payload = base64UrlToBytes(trimmed.slice(4));
+      const payload = base64UrlToBytes(match[1]);
       if (payload.length !== 127) return null;
       const expected = crc16(payload.subarray(0, 125));
       const actual = payload[125] | (payload[126] << 8);
@@ -335,23 +348,42 @@
   }
 
   function encodePairingCode(token, gistId) {
-    const jsonBytes = new TextEncoder().encode(JSON.stringify({ t: token, g: gistId }));
+    const jsonStr = JSON.stringify({ t: token, g: gistId });
+    const jsonBytes = typeof TextEncoder !== 'undefined'
+      ? new TextEncoder().encode(jsonStr)
+      : Uint8Array.from(unescape(encodeURIComponent(jsonStr)), (c) => c.charCodeAt(0));
     return 'JKP1:' + bytesToBase64Url(jsonBytes);
   }
 
   function decodePairingCode(raw) {
-    const trimmed = (raw || '').trim();
-    if (!trimmed.startsWith('JKP1:')) return null;
-    try {
-      const bytes = base64UrlToBytes(trimmed.slice(5));
-      const parsed = JSON.parse(new TextDecoder().decode(bytes));
-      if (parsed && typeof parsed.t === 'string' && parsed.t.trim() && typeof parsed.g === 'string' && parsed.g.trim()) {
-        return { token: parsed.t.trim(), gistId: parsed.g.trim() };
+    if (!raw) return null;
+    // 清理手机微信复制常带的零宽字符、全角冒号与前后多余文字（如同时复制了网址）
+    const cleaned = String(raw)
+      .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+      .replace(/：/g, ':');
+    const idx = cleaned.search(/JKP1\s*:/i);
+    if (idx === -1) return null;
+    const afterPrefix = cleaned.slice(idx).replace(/^JKP1\s*:\s*/i, '');
+
+    const candidates = [];
+    const direct = afterPrefix.match(/^[A-Za-z0-9\-_+=]+/);
+    if (direct) candidates.push(direct[0]);
+    const withoutUrls = afterPrefix.replace(/https?:\/\/\S+/gi, ' ');
+    const noSpaces = withoutUrls.replace(/\s+/g, '').match(/^[A-Za-z0-9\-_+=]+/);
+    if (noSpaces && (!direct || noSpaces[0] !== direct[0])) candidates.push(noSpaces[0]);
+
+    for (const b64 of candidates) {
+      try {
+        const bytes = base64UrlToBytes(b64);
+        const parsed = JSON.parse(utf8BytesToString(bytes));
+        if (parsed && typeof parsed.t === 'string' && parsed.t.trim() && typeof parsed.g === 'string' && parsed.g.trim()) {
+          return { token: parsed.t.trim(), gistId: parsed.g.trim() };
+        }
+      } catch {
+        // 尝试下一候选
       }
-      return null;
-    } catch {
-      return null;
     }
+    return null;
   }
 
   function parseImportPayload(raw) {
@@ -781,8 +813,18 @@
   }
 
   async function connectGistAccount(token, optionalGistId = '') {
-    const cleanToken = (token || '').trim();
-    const cleanId = (optionalGistId || '').trim();
+    let cleanToken = (token || '').trim();
+    let cleanId = (optionalGistId || '').trim();
+
+    // 如果用户把 JKP1 配对码误贴进了 Token 框，也自动识别兼容
+    if (!cleanId && /JKP1\s*[:：]/i.test(cleanToken)) {
+      const pair = decodePairingCode(cleanToken);
+      if (pair) {
+        cleanToken = pair.token;
+        cleanId = pair.gistId;
+      }
+    }
+
     if (!cleanToken) {
       showToast('请先粘贴 GitHub Token');
       return;
@@ -1583,12 +1625,19 @@
     });
 
     els.connectPairingBtn.addEventListener('click', () => {
-      const decoded = decodePairingCode(els.pairingCodeInput.value);
-      if (!decoded) {
-        showToast('配对码格式无效，请确认已完整复制 JKP1:... 字符串');
+      const rawInput = els.pairingCodeInput.value;
+      const decoded = decodePairingCode(rawInput);
+      if (decoded) {
+        connectGistAccount(decoded.token, decoded.gistId);
         return;
       }
-      connectGistAccount(decoded.token, decoded.gistId);
+      // 兼容用户把纯 ghp_ / github_pat_ Token 贴进配对码框的情况
+      const tokenMatch = rawInput.match(/(ghp_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)/);
+      if (tokenMatch) {
+        connectGistAccount(tokenMatch[1], '');
+        return;
+      }
+      showToast('配对码格式无效，请确认已完整复制 JKP1:... 或 ghp_... 内容');
     });
 
     els.syncNowBtn.addEventListener('click', () => {
@@ -1699,7 +1748,15 @@
     });
 
     els.restoreFromTextBtn.addEventListener('click', () => {
-      const parsed = parseImportPayload(els.restoreInput.value);
+      const rawText = els.restoreInput.value;
+      const maybePair = decodePairingCode(rawText);
+      if (maybePair) {
+        els.restoreInput.value = '';
+        switchToolsTab('sync');
+        connectGistAccount(maybePair.token, maybePair.gistId);
+        return;
+      }
+      const parsed = parseImportPayload(rawText);
       if (!parsed.ok) {
         showToast(parsed.error);
         return;
