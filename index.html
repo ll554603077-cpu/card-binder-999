@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=4" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
 </head>
 <body data-mode="browse">
   <div class="app-shell">
@@ -58,6 +58,7 @@
         </div>
       </div>
       <div class="progress-rail" role="progressbar" aria-label="收集进度" aria-valuemin="0" aria-valuemax="999" aria-valuenow="0" id="progressRail">
+        <div class="progress-fill-half" id="progressFillHalf"></div>
         <div class="progress-fill" id="progressFill"></div>
       </div>
       <div class="edit-banner" id="editBanner" hidden>
@@ -99,12 +100,15 @@
 
       <!-- 浏览态筛选栏 -->
       <section class="filter-bar" id="filterBar" aria-label="筛选状态">
-        <div class="segmented-control" role="tablist" aria-label="收集状态筛选">
+        <div class="segmented-control segmented-control-4" role="tablist" aria-label="收集状态筛选">
           <button type="button" class="seg-btn is-active" role="tab" aria-selected="true" data-filter="all">
             全部 <span class="seg-num" id="tabAllCount">999</span>
           </button>
           <button type="button" class="seg-btn" role="tab" aria-selected="false" data-filter="collected">
             已有 <span class="seg-num" id="tabCollectedCount">0</span>
+          </button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-filter="half">
+            一半 <span class="seg-num" id="tabHalfCount">0</span>
           </button>
           <button type="button" class="seg-btn" role="tab" aria-selected="false" data-filter="missing">
             缺卡 <span class="seg-num" id="tabMissingCount">999</span>
@@ -131,18 +135,26 @@
           </div>
         </div>
 
-        <!-- 颜色图例（省去卡面文字，一屏看更多） -->
+        <!-- 颜色图例（深蓝已收集 / 浅蓝收集一半 / 浅白未收集） -->
         <div class="color-legend" aria-hidden="true">
           <div class="legend-items">
             <span class="legend-item"><i class="legend-swatch is-collected"></i>已收集</span>
+            <span class="legend-item"><i class="legend-swatch is-half"></i>收集一半</span>
             <span class="legend-item"><i class="legend-swatch"></i>未收集</span>
           </div>
           <span class="legend-tag">瑞幸标签卡</span>
         </div>
 
-        <!-- 录入态本页批量操作栏 -->
+        <!-- 录入态画笔与本页快捷栏 -->
         <div class="edit-page-actions" id="editPageActions" hidden>
-          <span class="edit-tip">左右滑动可翻页</span>
+          <div class="brush-switch" role="group" aria-label="选择录入标记状态">
+            <button type="button" class="brush-btn is-active" data-brush="2" aria-pressed="true">
+              <i class="brush-dot is-full" aria-hidden="true"></i>标已有
+            </button>
+            <button type="button" class="brush-btn" data-brush="1" aria-pressed="false">
+              <i class="brush-dot is-half" aria-hidden="true"></i>标一半
+            </button>
+          </div>
           <div class="edit-btn-group">
             <button type="button" class="mini-btn" id="selectPageBtn">本页全选</button>
             <button type="button" class="mini-btn mini-btn-muted" id="clearPageBtn">本页清空</button>
@@ -351,7 +363,7 @@
             <h4>恢复数据</h4>
             <span class="tool-hint">粘贴备份码，或选择 JSON 文件</span>
           </div>
-          <textarea id="restoreInput" class="text-area" rows="3" placeholder="粘贴 JK1:... 备份码或 JSON 内容"></textarea>
+          <textarea id="restoreInput" class="text-area" rows="3" placeholder="粘贴 JK2:... / JK1:... 备份码或 JSON 内容"></textarea>
           <div class="btn-row">
             <button type="button" class="solid-btn" id="restoreFromTextBtn">覆盖恢复</button>
             <label class="outline-btn file-label">
@@ -379,9 +391,10 @@
           </div>
           <textarea id="batchInput" class="text-area" rows="3" placeholder="例如：1 5 12-20 088 234"></textarea>
           <div class="batch-preview" id="batchPreview">输入编号后自动识别数量</div>
-          <div class="btn-row">
-            <button type="button" class="solid-btn" id="batchAddBtn">批量标记已有</button>
-            <button type="button" class="outline-btn" id="batchRemoveBtn">批量取消收集</button>
+          <div class="btn-row btn-row-3">
+            <button type="button" class="solid-btn" id="batchAddBtn">标为已有</button>
+            <button type="button" class="half-btn" id="batchHalfBtn">标为一半</button>
+            <button type="button" class="outline-btn" id="batchRemoveBtn">取消标记</button>
           </div>
         </div>
 
@@ -393,9 +406,10 @@
               <span>合并连续区间（如 001-005）</span>
             </label>
           </div>
-          <div class="btn-row">
-            <button type="button" class="solid-btn" id="copyMissingListBtn">复制缺卡编号</button>
-            <button type="button" class="outline-btn" id="copyCollectedListBtn">复制已有编号</button>
+          <div class="btn-row btn-row-3">
+            <button type="button" class="solid-btn" id="copyMissingListBtn">复制缺卡</button>
+            <button type="button" class="half-btn" id="copyHalfListBtn">复制一半</button>
+            <button type="button" class="outline-btn" id="copyCollectedListBtn">复制已有</button>
           </div>
         </div>
       </div>
@@ -429,6 +443,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=4"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

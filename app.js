@@ -3,6 +3,9 @@
 
   const TOTAL_CARDS = 999;
   const PAGE_SIZES = [20, 50, 100];
+  const STATE_NONE = 0; // 未收集
+  const STATE_HALF = 1; // 收集一半（浅色）
+  const STATE_FULL = 2; // 已收集（深蓝）
   const STORAGE_KEY_DATA = 'card_binder_999_bits_v1';
   const STORAGE_KEY_PREFS = 'card_binder_999_prefs_v1';
   const STORAGE_KEY_SYNC_CFG = 'card_binder_999_gist_cfg_v1';
@@ -16,13 +19,14 @@
   const GIST_FILENAME = 'card-binder-999.json';
   const GIST_DESCRIPTION = '集卡册 001-999 云端存档（自动同步）';
 
-  // 999 位状态数组：index 0 对应 001，index 998 对应 999
+  // 999 位三态数组：0=未收集，1=收集一半（浅色），2=已收集（深蓝）
   let collected = new Uint8Array(TOTAL_CARDS);
 
   const state = {
-    mode: 'browse', // 'browse' | 'edit'
-    filter: 'all',  // 'all' | 'collected' | 'missing'
-    pageSize: 20,   // 10 | 20
+    mode: 'browse',       // 'browse' | 'edit'
+    editBrush: STATE_FULL, // 2=标已有 | 1=标一半
+    filter: 'all',        // 'all' | 'collected' | 'half' | 'missing'
+    pageSize: 20,         // 20 | 50 | 100
     page: 1,
     sessionEdits: 0,
     locatedNum: null,
@@ -55,6 +59,7 @@
     collectedCount: document.getElementById('collectedCount'),
     collectedPct: document.getElementById('collectedPct'),
     progressRail: document.getElementById('progressRail'),
+    progressFillHalf: document.getElementById('progressFillHalf'),
     progressFill: document.getElementById('progressFill'),
     syncStatusBtn: document.getElementById('syncStatusBtn'),
     syncStatusLabel: document.getElementById('syncStatusLabel'),
@@ -66,6 +71,7 @@
     filterBar: document.getElementById('filterBar'),
     tabAllCount: document.getElementById('tabAllCount'),
     tabCollectedCount: document.getElementById('tabCollectedCount'),
+    tabHalfCount: document.getElementById('tabHalfCount'),
     tabMissingCount: document.getElementById('tabMissingCount'),
     centuryStrip: document.getElementById('centuryStrip'),
     centuryScroll: document.getElementById('centuryScroll'),
@@ -136,9 +142,11 @@
     batchInput: document.getElementById('batchInput'),
     batchPreview: document.getElementById('batchPreview'),
     batchAddBtn: document.getElementById('batchAddBtn'),
+    batchHalfBtn: document.getElementById('batchHalfBtn'),
     batchRemoveBtn: document.getElementById('batchRemoveBtn'),
     mergeRangeToggle: document.getElementById('mergeRangeToggle'),
     copyMissingListBtn: document.getElementById('copyMissingListBtn'),
+    copyHalfListBtn: document.getElementById('copyHalfListBtn'),
     copyCollectedListBtn: document.getElementById('copyCollectedListBtn'),
     // 冲突弹窗
     conflictModal: document.getElementById('conflictModal'),
@@ -160,22 +168,38 @@
     return String(num).padStart(3, '0');
   }
 
-  function isCollected(num) {
-    return num >= 1 && num <= TOTAL_CARDS && collected[num - 1] === 1;
+  function getCardState(num) {
+    if (num < 1 || num > TOTAL_CARDS) return STATE_NONE;
+    return collected[num - 1];
   }
 
-  function setCollected(num, value) {
+  function setCardState(num, nextState) {
     if (num < 1 || num > TOTAL_CARDS) return false;
-    const next = value ? 1 : 0;
-    if (collected[num - 1] === next) return false;
-    collected[num - 1] = next;
+    const clamped = nextState === STATE_FULL ? STATE_FULL : (nextState === STATE_HALF ? STATE_HALF : STATE_NONE);
+    if (collected[num - 1] === clamped) return false;
+    collected[num - 1] = clamped;
     return true;
   }
 
-  function countBits(bitArray) {
-    let count = 0;
-    for (let i = 0; i < TOTAL_CARDS; i++) count += bitArray[i];
-    return count;
+  function formatStateName(st) {
+    if (st === STATE_FULL) return '已收集';
+    if (st === STATE_HALF) return '收集一半';
+    return '未收集';
+  }
+
+  function getStateCounts(bitArray = collected) {
+    let full = 0;
+    let half = 0;
+    for (let i = 0; i < TOTAL_CARDS; i++) {
+      if (bitArray[i] === STATE_FULL) full++;
+      else if (bitArray[i] === STATE_HALF) half++;
+    }
+    return { full, half, marked: full + half, missing: TOTAL_CARDS - full - half };
+  }
+
+  function formatCountsSummary(counts) {
+    if (counts.half > 0) return `已收集 ${counts.full}（半收 ${counts.half}）`;
+    return `已收集 ${counts.full}`;
   }
 
   function bitsEqual(a, b) {
@@ -188,20 +212,19 @@
   function unionBits(a, b) {
     const out = new Uint8Array(TOTAL_CARDS);
     for (let i = 0; i < TOTAL_CARDS; i++) {
-      out[i] = (a[i] || b[i]) ? 1 : 0;
+      out[i] = Math.max(a[i], b[i]);
     }
     return out;
   }
 
   function getCollectedCount() {
-    return countBits(collected);
+    return getStateCounts(collected).full;
   }
 
-  function getNumbersByState(wantCollected) {
+  function getNumbersByCardState(targetState) {
     const list = [];
-    const target = wantCollected ? 1 : 0;
     for (let i = 0; i < TOTAL_CARDS; i++) {
-      if (collected[i] === target) list.push(i + 1);
+      if (collected[i] === targetState) list.push(i + 1);
     }
     return list;
   }
@@ -314,33 +337,57 @@
   }
 
   function encodeBackupCode(bitArray) {
-    const packed = new Uint8Array(127); // 125 bytes bits + 2 bytes CRC16
+    // JK2 格式：每张卡 2 bit（0=未收集, 1=收集一半, 2=已收集），999 张共 250 字节 + 2 字节 CRC16
+    const packed = new Uint8Array(252);
     for (let i = 0; i < TOTAL_CARDS; i++) {
-      if (bitArray[i]) {
-        packed[i >> 3] |= (1 << (i & 7));
+      const val = bitArray[i] === STATE_FULL ? 2 : (bitArray[i] === STATE_HALF ? 1 : 0);
+      if (val) {
+        packed[i >> 2] |= (val << ((i & 3) * 2));
       }
     }
-    const checksum = crc16(packed.subarray(0, 125));
-    packed[125] = checksum & 0xFF;
-    packed[126] = (checksum >>> 8) & 0xFF;
-    return 'JK1:' + bytesToBase64Url(packed);
+    const checksum = crc16(packed.subarray(0, 250));
+    packed[250] = checksum & 0xFF;
+    packed[251] = (checksum >>> 8) & 0xFF;
+    return 'JK2:' + bytesToBase64Url(packed);
   }
 
   function decodeBackupCode(codeStr) {
     const cleaned = String(codeStr || '')
       .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
       .replace(/：/g, ':');
-    const match = cleaned.match(/JK1\s*:\s*([A-Za-z0-9\-_+=]+)/i);
-    if (!match) return null;
+
+    // 优先解析三态 JK2 格式
+    const m2 = cleaned.match(/JK2\s*:\s*([A-Za-z0-9\-_+=]+)/i);
+    if (m2) {
+      try {
+        const payload = base64UrlToBytes(m2[1]);
+        if (payload.length !== 252) return null;
+        const expected = crc16(payload.subarray(0, 250));
+        const actual = payload[250] | (payload[251] << 8);
+        if (expected !== actual) return null;
+        const bits = new Uint8Array(TOTAL_CARDS);
+        for (let i = 0; i < TOTAL_CARDS; i++) {
+          const v = (payload[i >> 2] >>> ((i & 3) * 2)) & 3;
+          bits[i] = v >= 2 ? STATE_FULL : (v === 1 ? STATE_HALF : STATE_NONE);
+        }
+        return bits;
+      } catch {
+        return null;
+      }
+    }
+
+    // 100% 向下兼容旧版 JK1（旧版 1 自动映射为 STATE_FULL=2，绝不丢失已有记录）
+    const m1 = cleaned.match(/JK1\s*:\s*([A-Za-z0-9\-_+=]+)/i);
+    if (!m1) return null;
     try {
-      const payload = base64UrlToBytes(match[1]);
+      const payload = base64UrlToBytes(m1[1]);
       if (payload.length !== 127) return null;
       const expected = crc16(payload.subarray(0, 125));
       const actual = payload[125] | (payload[126] << 8);
       if (expected !== actual) return null;
       const bits = new Uint8Array(TOTAL_CARDS);
       for (let i = 0; i < TOTAL_CARDS; i++) {
-        bits[i] = (payload[i >> 3] & (1 << (i & 7))) ? 1 : 0;
+        bits[i] = (payload[i >> 3] & (1 << (i & 7))) ? STATE_FULL : STATE_NONE;
       }
       return bits;
     } catch {
@@ -391,31 +438,39 @@
     const trimmed = (raw || '').trim();
     if (!trimmed) return { ok: false, error: '请先粘贴备份码或 JSON 内容' };
 
-    if (trimmed.startsWith('JK1:')) {
+    if (/JK[12]\s*[:：]/i.test(trimmed) && !trimmed.startsWith('{')) {
       const bits = decodeBackupCode(trimmed);
       if (!bits) return { ok: false, error: '备份码校验失败，请检查是否复制完整' };
-      return { ok: true, bits, count: countBits(bits), source: '备份码' };
+      const counts = getStateCounts(bits);
+      return { ok: true, bits, count: counts.full, halfCount: counts.half, source: '备份码' };
     }
 
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       try {
         const parsed = JSON.parse(trimmed);
-        if (parsed && typeof parsed.code === 'string' && parsed.code.startsWith('JK1:')) {
+        if (parsed && typeof parsed.code === 'string' && /JK[12]\s*:/i.test(parsed.code)) {
           const bits = decodeBackupCode(parsed.code);
           if (bits) {
-            return { ok: true, bits, count: countBits(bits), source: 'JSON 备份' };
+            const counts = getStateCounts(bits);
+            return { ok: true, bits, count: counts.full, halfCount: counts.half, source: 'JSON 备份' };
           }
         }
         const arr = Array.isArray(parsed)
           ? parsed
           : (parsed && Array.isArray(parsed.collected) ? parsed.collected : null);
-        if (arr) {
+        const halfArr = parsed && Array.isArray(parsed.half) ? parsed.half : [];
+        if (arr || halfArr.length > 0) {
           const bits = new Uint8Array(TOTAL_CARDS);
-          for (const item of arr) {
+          for (const item of halfArr) {
             const n = parseInt(item, 10);
-            if (n >= 1 && n <= TOTAL_CARDS) bits[n - 1] = 1;
+            if (n >= 1 && n <= TOTAL_CARDS) bits[n - 1] = STATE_HALF;
           }
-          return { ok: true, bits, count: countBits(bits), source: 'JSON 列表' };
+          for (const item of (arr || [])) {
+            const n = parseInt(item, 10);
+            if (n >= 1 && n <= TOTAL_CARDS) bits[n - 1] = STATE_FULL;
+          }
+          const counts = getStateCounts(bits);
+          return { ok: true, bits, count: counts.full, halfCount: counts.half, source: 'JSON 列表' };
         }
       } catch {
         return { ok: false, error: 'JSON 格式有误，请检查文件内容' };
@@ -425,11 +480,11 @@
     const nums = parseNumbersFromText(trimmed);
     if (nums.length > 0) {
       const bits = new Uint8Array(TOTAL_CARDS);
-      for (const n of nums) bits[n - 1] = 1;
-      return { ok: true, bits, count: nums.length, source: '编号列表' };
+      for (const n of nums) bits[n - 1] = STATE_FULL;
+      return { ok: true, bits, count: nums.length, halfCount: 0, source: '编号列表' };
     }
 
-    return { ok: false, error: '无法识别该内容，请粘贴 JK1 备份码、JSON 或编号列表' };
+    return { ok: false, error: '无法识别该内容，请粘贴 JK2/JK1 备份码、JSON 或编号列表' };
   }
 
   /* -------------------- 本地持久化 -------------------- */
@@ -566,12 +621,14 @@
   /* -------------------- GitHub Gist 云同步核心引擎 -------------------- */
 
   function buildCloudContent(updatedAt) {
+    const counts = getStateCounts(collected);
     return JSON.stringify(
       {
         app: 'card-binder-999',
-        version: 1,
+        version: 2,
         updatedAt,
-        count: getCollectedCount(),
+        count: counts.full,
+        halfCount: counts.half,
         code: encodeBackupCode(collected)
       },
       null,
@@ -583,7 +640,9 @@
     if (!gistObj || !gistObj.files) return null;
     const file =
       gistObj.files[GIST_FILENAME] ||
-      Object.values(gistObj.files).find((f) => f && typeof f.content === 'string' && f.content.includes('JK1:'));
+      Object.values(gistObj.files).find(
+        (f) => f && typeof f.content === 'string' && (f.content.includes('JK2:') || f.content.includes('JK1:'))
+      );
     if (!file || typeof file.content !== 'string') return null;
     try {
       const parsed = JSON.parse(file.content);
@@ -591,7 +650,8 @@
       const bits = decodeBackupCode(parsed.code);
       if (!bits) return null;
       const updatedAt = Number(parsed.updatedAt) || Date.parse(gistObj.updated_at || '') || 0;
-      return { bits, updatedAt, count: countBits(bits) };
+      const counts = getStateCounts(bits);
+      return { bits, updatedAt, count: counts.full, halfCount: counts.half, marked: counts.marked };
     } catch {
       return null;
     }
@@ -874,7 +934,7 @@
       saveSyncConfig();
 
       const remote = parseCloudGistFile(targetGist);
-      const localCount = getCollectedCount();
+      const localCounts = getStateCounts(collected);
 
       els.gistTokenInput.value = '';
       els.gistIdInput.value = '';
@@ -889,12 +949,12 @@
         saveData({ fromCloud: true, cloudUpdatedAt: remote.updatedAt });
         renderAll();
         showToast('云同步已连接，两端数据一致');
-      } else if (localCount === 0) {
+      } else if (localCounts.marked === 0) {
         collected = remote.bits;
         saveData({ fromCloud: true, cloudUpdatedAt: remote.updatedAt });
         renderAll();
-        showToast(`云同步已连接，已拉取云端 ${remote.count} 个编号`);
-      } else if (remote.count === 0) {
+        showToast(`云同步已连接，已拉取云端${formatCountsSummary(getStateCounts(remote.bits))}`);
+      } else if (remote.marked === 0) {
         await syncPush({ silent: false, force: true });
       } else {
         // 本机和云端都有不同数据：让用户决定合并还是覆盖
@@ -913,10 +973,11 @@
 
   function openConflictDialog(remote) {
     conflictState = remote;
-    const localCount = getCollectedCount();
-    const mergedCount = countBits(unionBits(collected, remote.bits));
+    const localCounts = getStateCounts(collected);
+    const remoteCounts = getStateCounts(remote.bits);
+    const mergedCounts = getStateCounts(unionBits(collected, remote.bits));
     els.conflictDesc.textContent =
-      `云端存档有 ${remote.count} 个编号，当前设备有 ${localCount} 个编号。选择「合并」将保留两边所有已收集编号（合并后共 ${mergedCount} 个）。`;
+      `云端${formatCountsSummary(remoteCounts)}，本机${formatCountsSummary(localCounts)}。选择「合并」将保留两边更高收集进度（合并后${formatCountsSummary(mergedCounts)}）。`;
     openModal(els.conflictModal);
   }
 
@@ -924,7 +985,9 @@
 
   function getActiveList() {
     if (state.mode === 'edit' || state.filter === 'all') return null;
-    return getNumbersByState(state.filter === 'collected');
+    if (state.filter === 'collected') return getNumbersByCardState(STATE_FULL);
+    if (state.filter === 'half') return getNumbersByCardState(STATE_HALF);
+    return getNumbersByCardState(STATE_NONE);
   }
 
   function getPaginationMeta() {
@@ -1027,19 +1090,22 @@
   }
 
   function renderHeaderStats() {
-    const count = getCollectedCount();
-    const missing = TOTAL_CARDS - count;
-    const pct = Math.round((count / TOTAL_CARDS) * 1000) / 10;
-    const pctText = count === 0 ? '0%' : (count === TOTAL_CARDS ? '100%' : `${pct.toFixed(1)}%`);
+    const counts = getStateCounts(collected);
+    const pct = Math.round((counts.full / TOTAL_CARDS) * 1000) / 10;
+    const pctText = counts.full === 0 ? '0%' : (counts.full === TOTAL_CARDS ? '100%' : `${pct.toFixed(1)}%`);
 
-    els.collectedCount.textContent = String(count);
+    els.collectedCount.textContent = String(counts.full);
     els.collectedPct.textContent = pctText;
-    els.progressFill.style.width = `${(count / TOTAL_CARDS) * 100}%`;
-    els.progressRail.setAttribute('aria-valuenow', String(count));
+    els.progressFill.style.width = `${(counts.full / TOTAL_CARDS) * 100}%`;
+    if (els.progressFillHalf) {
+      els.progressFillHalf.style.width = `${((counts.full + counts.half) / TOTAL_CARDS) * 100}%`;
+    }
+    els.progressRail.setAttribute('aria-valuenow', String(counts.full));
 
     els.tabAllCount.textContent = String(TOTAL_CARDS);
-    els.tabCollectedCount.textContent = String(count);
-    els.tabMissingCount.textContent = String(missing);
+    els.tabCollectedCount.textContent = String(counts.full);
+    els.tabHalfCount.textContent = String(counts.half);
+    els.tabMissingCount.textContent = String(counts.missing);
 
     if (state.mode === 'edit') {
       const saveHint = isSyncConfigured() ? '自动云同步' : '实时保存';
@@ -1055,8 +1121,8 @@
     els.filterBar.hidden = isEdit;
     els.editPageActions.hidden = !isEdit;
 
-    els.ctaIconEdit.hidden = isEdit;
-    els.ctaIconDone.hidden = !isEdit;
+    els.ctaIconEdit.toggleAttribute('hidden', isEdit);
+    els.ctaIconDone.toggleAttribute('hidden', !isEdit);
     els.toggleEditLabel.textContent = isEdit ? '完成录入' : '录入';
 
     document.querySelectorAll('.seg-btn').forEach((btn) => {
@@ -1067,6 +1133,12 @@
 
     document.querySelectorAll('.size-btn').forEach((btn) => {
       const active = Number(btn.dataset.size) === state.pageSize;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    document.querySelectorAll('.brush-btn').forEach((btn) => {
+      const active = Number(btn.dataset.brush) === state.editBrush;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
@@ -1083,17 +1155,23 @@
       els.cardGrid.hidden = true;
       els.pager.hidden = true;
       els.emptyState.hidden = false;
-      els.sheetRange.textContent = state.filter === 'collected' ? '已有清单' : '缺卡清单';
+      const filterTitleMap = { collected: '已有清单', half: '收集一半清单', missing: '缺卡清单' };
+      els.sheetRange.textContent = filterTitleMap[state.filter] || '清单';
       els.sheetPageStat.textContent = '0 张';
 
       if (state.filter === 'collected') {
-        els.emptyTitle.textContent = '还没有记录任何标签卡';
+        els.emptyTitle.textContent = '还没有记录已收集的标签卡';
         els.emptyDesc.textContent = '点击下方「录入」按钮，可在每页 20 / 50 / 100 个中直接勾选。';
         els.emptyCtaBtn.textContent = '去录入';
         els.emptyCtaBtn.hidden = false;
+      } else if (state.filter === 'half') {
+        els.emptyTitle.textContent = '还没有标记「收集一半」的标签卡';
+        els.emptyDesc.textContent = '点下方「录入」后切到「标一半」，即可用浅蓝标注半收卡片。';
+        els.emptyCtaBtn.textContent = '去标一半';
+        els.emptyCtaBtn.hidden = false;
       } else {
-        els.emptyTitle.textContent = '001–999 瑞幸标签卡已全部集齐';
-        els.emptyDesc.textContent = '全套 999 张均已点亮，太棒了。';
+        els.emptyTitle.textContent = '001–999 瑞幸标签卡已无空白缺卡';
+        els.emptyDesc.textContent = '所有编号均已标记收集或半收集进度。';
         els.emptyCtaBtn.hidden = true;
       }
       return;
@@ -1107,29 +1185,34 @@
     const lastNum = items[items.length - 1];
     if (isFullSequence) {
       els.sheetRange.textContent = `${pad3(firstNum)} – ${pad3(lastNum)}`;
-      let pageCollected = 0;
+      let pageFull = 0;
+      let pageHalf = 0;
       for (const n of items) {
-        if (isCollected(n)) pageCollected++;
+        const st = getCardState(n);
+        if (st === STATE_FULL) pageFull++;
+        else if (st === STATE_HALF) pageHalf++;
       }
-      els.sheetPageStat.textContent = `已有 ${pageCollected}/${items.length}`;
+      els.sheetPageStat.textContent = pageHalf > 0
+        ? `已有 ${pageFull} · 半 ${pageHalf}`
+        : `已有 ${pageFull}/${items.length}`;
       updateCenturyHighlight(firstNum);
     } else {
-      const label = state.filter === 'collected' ? '已有' : '缺卡';
-      els.sheetRange.textContent = `${label} · ${pad3(firstNum)} – ${pad3(lastNum)}`;
+      const labelMap = { collected: '已有', half: '一半', missing: '缺卡' };
+      els.sheetRange.textContent = `${labelMap[state.filter] || ''} · ${pad3(firstNum)} – ${pad3(lastNum)}`;
       els.sheetPageStat.textContent = `共 ${totalItems} 张`;
     }
 
     const frag = document.createDocumentFragment();
     for (const num of items) {
-      const owned = isCollected(num);
+      const st = getCardState(num);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'card-slot' + (owned ? ' is-collected' : '');
+      btn.className = 'card-slot' + (st === STATE_FULL ? ' is-collected' : (st === STATE_HALF ? ' is-half' : ''));
       if (state.locatedNum === num) btn.classList.add('is-located');
       btn.dataset.num = String(num);
       btn.setAttribute('role', 'listitem');
-      btn.setAttribute('aria-pressed', String(owned));
-      btn.setAttribute('aria-label', `编号 ${pad3(num)}，${owned ? '已收集' : '未收集'}`);
+      btn.setAttribute('aria-pressed', st === STATE_FULL ? 'true' : (st === STATE_HALF ? 'mixed' : 'false'));
+      btn.setAttribute('aria-label', `编号 ${pad3(num)}，${formatStateName(st)}`);
 
       const numSpan = document.createElement('span');
       numSpan.className = 'slot-num';
@@ -1169,46 +1252,65 @@
 
     if (nums.length === 1) {
       const num = nums[0];
-      const owned = isCollected(num);
+      const st = getCardState(num);
       const targetPage = Math.ceil(num / state.pageSize);
+      const badgeCls = st === STATE_FULL ? 'is-collected' : (st === STATE_HALF ? 'is-half' : '');
+      const textCls = st === STATE_FULL ? 'is-collected' : (st === STATE_HALF ? 'is-half' : 'is-missing');
+
+      let actionButtons = '';
+      if (st === STATE_NONE) {
+        actionButtons = `
+          <button type="button" class="result-btn result-btn-collect" data-search-set="${num}" data-state="${STATE_FULL}">标已有</button>
+          <button type="button" class="result-btn result-btn-half" data-search-set="${num}" data-state="${STATE_HALF}">标一半</button>
+        `;
+      } else if (st === STATE_HALF) {
+        actionButtons = `
+          <button type="button" class="result-btn result-btn-collect" data-search-set="${num}" data-state="${STATE_FULL}">标已有</button>
+          <button type="button" class="result-btn result-btn-uncollect" data-search-set="${num}" data-state="${STATE_NONE}">取消</button>
+        `;
+      } else {
+        actionButtons = `
+          <button type="button" class="result-btn result-btn-half" data-search-set="${num}" data-state="${STATE_HALF}">改一半</button>
+          <button type="button" class="result-btn result-btn-uncollect" data-search-set="${num}" data-state="${STATE_NONE}">取消</button>
+        `;
+      }
 
       els.searchResult.innerHTML = `
         <div class="single-result">
           <div class="single-result-info">
-            <span class="result-code-badge ${owned ? 'is-collected' : ''}">${pad3(num)}</span>
+            <span class="result-code-badge ${badgeCls}">${pad3(num)}</span>
             <div class="result-status-wrap">
-              <span class="result-status-text ${owned ? 'is-collected' : 'is-missing'}">${owned ? '已收集' : '未收集'}</span>
-              <span class="result-sub">位于第 ${targetPage} 页（${state.pageSize}/页）</span>
+              <span class="result-status-text ${textCls}">${formatStateName(st)}</span>
+              <span class="result-sub">第 ${targetPage} 页（${state.pageSize}/页）</span>
             </div>
           </div>
           <div class="single-result-actions">
-            <button type="button" class="result-btn ${owned ? 'result-btn-uncollect' : 'result-btn-collect'}" data-search-toggle="${num}">
-              ${owned ? '取消已有' : '标记已有'}
-            </button>
-            <button type="button" class="result-btn result-btn-locate" data-search-locate="${num}">
-              定位
-            </button>
+            ${actionButtons}
+            <button type="button" class="result-btn result-btn-locate" data-search-locate="${num}">定位</button>
           </div>
         </div>
       `;
       return;
     }
 
-    const ownedCount = nums.filter((n) => isCollected(n)).length;
-    const missingNums = nums.filter((n) => !isCollected(n));
+    const fullCount = nums.filter((n) => getCardState(n) === STATE_FULL).length;
+    const halfCount = nums.filter((n) => getCardState(n) === STATE_HALF).length;
+    const missingNums = nums.filter((n) => getCardState(n) === STATE_NONE);
     const displayNums = nums.slice(0, 40);
     const overflow = nums.length - displayNums.length;
 
     const chipsHtml = displayNums
       .map((n) => {
-        const owned = isCollected(n);
-        return `<button type="button" class="num-chip ${owned ? 'is-collected' : ''}" data-search-toggle="${n}" aria-label="编号 ${pad3(n)} ${owned ? '已收集' : '未收集'}">${owned ? '✓ ' : ''}${pad3(n)}</button>`;
+        const st = getCardState(n);
+        const cls = st === STATE_FULL ? 'is-collected' : (st === STATE_HALF ? 'is-half' : '');
+        const prefix = st === STATE_FULL ? '✓ ' : (st === STATE_HALF ? '◐ ' : '');
+        return `<button type="button" class="num-chip ${cls}" data-search-cycle="${n}" aria-label="编号 ${pad3(n)} ${formatStateName(st)}">${prefix}${pad3(n)}</button>`;
       })
       .join('');
 
     els.searchResult.innerHTML = `
       <div class="multi-result-head">
-        <span>共查 ${nums.length} 个：已有 ${ownedCount}，未收集 ${missingNums.length}</span>
+        <span>共查 ${nums.length} 个：已有 ${fullCount}${halfCount > 0 ? `，一半 ${halfCount}` : ''}，缺 ${missingNums.length}</span>
         ${
           missingNums.length > 0
             ? `<button type="button" class="mini-btn" id="searchMarkMissingBtn">补录未收集(${missingNums.length})</button>`
@@ -1224,7 +1326,7 @@
     const markMissingBtn = document.getElementById('searchMarkMissingBtn');
     if (markMissingBtn) {
       markMissingBtn.addEventListener('click', () => {
-        for (const n of missingNums) setCollected(n, true);
+        for (const n of missingNums) setCardState(n, STATE_FULL);
         if (state.mode === 'edit') state.sessionEdits += missingNums.length;
         saveData();
         renderAll();
@@ -1262,7 +1364,10 @@
     renderAll();
   }
 
-  function enterEditMode() {
+  function enterEditMode(defaultBrush = null) {
+    if (defaultBrush === STATE_HALF || defaultBrush === STATE_FULL) {
+      state.editBrush = defaultBrush;
+    }
     if (state.filter !== 'all') {
       state.filter = 'all';
       state.page = 1;
@@ -1277,7 +1382,7 @@
     const edits = state.sessionEdits;
     state.sessionEdits = 0;
     renderAll();
-    const total = getCollectedCount();
+    const counts = getStateCounts(collected);
     if (isSyncConfigured() && sync.dirty) {
       if (sync.pushTimer) {
         clearTimeout(sync.pushTimer);
@@ -1285,44 +1390,50 @@
       }
       syncPush({ silent: true });
     }
-    showToast(edits > 0 ? `录入已保存，当前共收集 ${total} / 999` : `已退出录入，当前共收集 ${total} / 999`);
+    const summary = formatCountsSummary(counts);
+    showToast(edits > 0 ? `录入已保存，当前${summary}` : `已退出录入，当前${summary}`);
   }
 
   function toggleCardInEdit(num) {
-    const nextVal = !isCollected(num);
-    setCollected(num, nextVal);
+    const cur = getCardState(num);
+    const nextState = cur === state.editBrush ? STATE_NONE : state.editBrush;
+    setCardState(num, nextState);
     state.sessionEdits += 1;
     saveData();
     renderAll();
   }
 
-  function batchCurrentPage(markOwned) {
+  function batchCurrentPage(targetState) {
     const meta = getPaginationMeta();
     const snapshot = new Uint8Array(collected);
     let changed = 0;
     for (const num of meta.items) {
-      if (setCollected(num, markOwned)) changed++;
+      if (setCardState(num, targetState)) changed++;
     }
     if (changed === 0) {
-      showToast(markOwned ? '本页已全部收集' : '本页已是空的');
+      showToast(
+        targetState === STATE_NONE
+          ? '本页已是空的'
+          : `本页已全部标为「${formatStateName(targetState)}」`
+      );
       return;
     }
     undoSnapshot = snapshot;
     state.sessionEdits += changed;
     saveData();
     renderAll();
-    showToast(
-      markOwned ? `本页已勾选 ${changed} 个编号` : `本页已取消 ${changed} 个编号`,
-      '撤销',
-      () => {
-        if (!undoSnapshot) return;
-        collected = undoSnapshot;
-        undoSnapshot = null;
-        saveData();
-        renderAll();
-        showToast('已撤销上次本页批量操作');
-      }
-    );
+    const msg =
+      targetState === STATE_NONE
+        ? `本页已清空 ${changed} 个编号`
+        : `本页已将 ${changed} 个编号标为「${formatStateName(targetState)}」`;
+    showToast(msg, '撤销', () => {
+      if (!undoSnapshot) return;
+      collected = undoSnapshot;
+      undoSnapshot = null;
+      saveData();
+      renderAll();
+      showToast('已撤销上次本页批量操作');
+    });
   }
 
   /* -------------------- Toast 与弹窗控制 -------------------- */
@@ -1444,15 +1555,27 @@
 
     // 查询结果事件委托
     els.searchResult.addEventListener('click', (e) => {
-      const toggleBtn = e.target.closest('[data-search-toggle]');
-      if (toggleBtn) {
-        const num = Number(toggleBtn.dataset.searchToggle);
-        const nextVal = !isCollected(num);
-        setCollected(num, nextVal);
+      const setBtn = e.target.closest('[data-search-set]');
+      if (setBtn) {
+        const num = Number(setBtn.dataset.searchSet);
+        const nextSt = Number(setBtn.dataset.state);
+        setCardState(num, nextSt);
         if (state.mode === 'edit') state.sessionEdits += 1;
         saveData();
         renderAll();
-        showToast(`${pad3(num)} 已标记为「${nextVal ? '已收集' : '未收集'}」`);
+        showToast(`${pad3(num)} 已标记为「${formatStateName(nextSt)}」`);
+        return;
+      }
+      const cycleBtn = e.target.closest('[data-search-cycle]');
+      if (cycleBtn) {
+        const num = Number(cycleBtn.dataset.searchCycle);
+        const cur = getCardState(num);
+        const nextSt = cur === STATE_NONE ? STATE_FULL : (cur === STATE_FULL ? STATE_HALF : STATE_NONE);
+        setCardState(num, nextSt);
+        if (state.mode === 'edit') state.sessionEdits += 1;
+        saveData();
+        renderAll();
+        showToast(`${pad3(num)} 已标记为「${formatStateName(nextSt)}」`);
         return;
       }
       const locateBtn = e.target.closest('[data-search-locate]');
@@ -1472,9 +1595,19 @@
       });
     });
 
-    // 每页 10 / 20 切换
+    // 每页 20 / 50 / 100 切换
     document.querySelectorAll('.size-btn').forEach((btn) => {
       btn.addEventListener('click', () => changePageSize(Number(btn.dataset.size)));
+    });
+
+    // 录入画笔切换（标已有 / 标一半）
+    document.querySelectorAll('.brush-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextBrush = Number(btn.dataset.brush);
+        if (nextBrush !== STATE_FULL && nextBrush !== STATE_HALF) return;
+        state.editBrush = nextBrush;
+        renderModeChrome();
+      });
     });
 
     // 卡槽点击
@@ -1485,9 +1618,9 @@
       if (state.mode === 'edit') {
         toggleCardInEdit(num);
       } else {
-        const owned = isCollected(num);
+        const st = getCardState(num);
         showToast(
-          `编号 ${pad3(num)}：${owned ? '已收集' : '未收集'}，点击下方「录入」可勾选`,
+          `编号 ${pad3(num)}：${formatStateName(st)}，点击下方「录入」可修改`,
           '去录入',
           () => enterEditMode()
         );
@@ -1529,9 +1662,11 @@
     );
 
     // 本页全选 / 清空
-    els.selectPageBtn.addEventListener('click', () => batchCurrentPage(true));
-    els.clearPageBtn.addEventListener('click', () => batchCurrentPage(false));
-    els.emptyCtaBtn.addEventListener('click', enterEditMode);
+    els.selectPageBtn.addEventListener('click', () => batchCurrentPage(state.editBrush));
+    els.clearPageBtn.addEventListener('click', () => batchCurrentPage(STATE_NONE));
+    els.emptyCtaBtn.addEventListener('click', () => {
+      enterEditMode(state.filter === 'half' ? STATE_HALF : STATE_FULL);
+    });
 
     // 翻页按钮
     els.prevPageBtn.addEventListener('click', () => {
@@ -1719,18 +1854,21 @@
     });
 
     els.downloadJsonBtn.addEventListener('click', () => {
+      const counts = getStateCounts(collected);
       const payload = {
-        app: '集卡册 001-999',
+        app: '瑞幸集卡册 001-999',
         exportedAt: new Date().toISOString(),
-        count: getCollectedCount(),
+        count: counts.full,
+        halfCount: counts.half,
         code: encodeBackupCode(collected),
-        collected: getNumbersByState(true).map(pad3)
+        collected: getNumbersByCardState(STATE_FULL).map(pad3),
+        half: getNumbersByCardState(STATE_HALF).map(pad3)
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `集卡册备份_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `瑞幸集卡册备份_${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1795,14 +1933,14 @@
     });
 
     els.resetAllBtn.addEventListener('click', () => {
-      const count = getCollectedCount();
-      if (count === 0) {
+      const counts = getStateCounts(collected);
+      if (counts.marked === 0) {
         showToast('当前已经是空的，无需清空');
         return;
       }
       askConfirm(
         '清空全部记录？',
-        `即将清除已标记的 ${count} 个编号，建议先复制备份码再清空。`,
+        `即将清除${formatCountsSummary(counts)}，建议先复制备份码再清空。`,
         '确认清空',
         () => {
           collected = new Uint8Array(TOTAL_CARDS);
@@ -1822,15 +1960,32 @@
         showToast('请输入有效编号（001–999）');
         return;
       }
-      let added = 0;
+      let changed = 0;
       for (const n of nums) {
-        if (setCollected(n, true)) added++;
+        if (setCardState(n, STATE_FULL)) changed++;
       }
       saveData();
       els.batchInput.value = '';
       refreshToolsModal();
       renderAll();
-      showToast(`已新增 ${added} 个编号（识别 ${nums.length} 个）`);
+      showToast(`已将 ${changed} 个编号标为「已收集」（识别 ${nums.length} 个）`);
+    });
+
+    els.batchHalfBtn.addEventListener('click', () => {
+      const nums = parseNumbersFromText(els.batchInput.value);
+      if (nums.length === 0) {
+        showToast('请输入有效编号（001–999）');
+        return;
+      }
+      let changed = 0;
+      for (const n of nums) {
+        if (setCardState(n, STATE_HALF)) changed++;
+      }
+      saveData();
+      els.batchInput.value = '';
+      refreshToolsModal();
+      renderAll();
+      showToast(`已将 ${changed} 个编号标为「收集一半」（识别 ${nums.length} 个）`);
     });
 
     els.batchRemoveBtn.addEventListener('click', () => {
@@ -1841,27 +1996,37 @@
       }
       let removed = 0;
       for (const n of nums) {
-        if (setCollected(n, false)) removed++;
+        if (setCardState(n, STATE_NONE)) removed++;
       }
       saveData();
       els.batchInput.value = '';
       refreshToolsModal();
       renderAll();
-      showToast(`已取消 ${removed} 个编号的已收集状态`);
+      showToast(`已取消 ${removed} 个编号的收集标记`);
     });
 
     els.copyMissingListBtn.addEventListener('click', () => {
-      const missing = getNumbersByState(false);
+      const missing = getNumbersByCardState(STATE_NONE);
       if (missing.length === 0) {
-        showToast('恭喜！已集齐全部 999 个，没有缺卡');
+        showToast('太棒了！所有编号均已有收集或半收集记录');
         return;
       }
       const text = `【缺卡清单 共${missing.length}个】\n` + formatNumberList(missing, els.mergeRangeToggle.checked);
       copyTextToClipboard(text, `已复制 ${missing.length} 个缺卡编号`);
     });
 
+    els.copyHalfListBtn.addEventListener('click', () => {
+      const halfList = getNumbersByCardState(STATE_HALF);
+      if (halfList.length === 0) {
+        showToast('当前还没有标记为「收集一半」的编号');
+        return;
+      }
+      const text = `【收集一半清单 共${halfList.length}个】\n` + formatNumberList(halfList, els.mergeRangeToggle.checked);
+      copyTextToClipboard(text, `已复制 ${halfList.length} 个半收集编号`);
+    });
+
     els.copyCollectedListBtn.addEventListener('click', () => {
-      const owned = getNumbersByState(true);
+      const owned = getNumbersByCardState(STATE_FULL);
       if (owned.length === 0) {
         showToast('当前还没有已收集的编号');
         return;

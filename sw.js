@@ -1,9 +1,9 @@
-const CACHE_NAME = 'card-binder-999-v5';
+const CACHE_NAME = 'card-binder-999-v6';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=4',
-  './app.js?v=4',
+  './styles.css?v=5',
+  './app.js?v=5',
   './manifest.webmanifest',
   './icon.svg'
 ];

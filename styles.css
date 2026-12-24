@@ -28,6 +28,11 @@
   --collected-soft: var(--luckin-soft);
   --collected-border: #001A8C;
 
+  --half-bg: #CFE0FF;
+  --half-bg-deep: #BED3FF;
+  --half-border: #6D93F2;
+  --half-ink: #0022AB;
+
   --action: var(--luckin-blue);
   --action-deep: var(--luckin-deep);
   --action-soft: var(--luckin-soft);
@@ -314,15 +319,25 @@ body[data-mode="edit"] .brand-mark {
   background: rgba(255, 255, 255, 0.26);
 }
 
-/* 顶部咖啡拉花金进度条 */
+/* 顶部咖啡拉花金进度条（支持已收集+半收集叠加显示） */
 .progress-rail {
+  position: relative;
   height: 3.5px;
   width: 100%;
   background: rgba(0, 12, 70, 0.36);
   overflow: hidden;
 }
 
+.progress-fill-half {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0%;
+  background: rgba(207, 224, 255, 0.72);
+  transition: width 0.22s ease;
+}
+
 .progress-fill {
+  position: relative;
   height: 100%;
   width: 0%;
   background: linear-gradient(90deg, #E8B46C 0%, #F5CFA0 100%);
@@ -493,6 +508,12 @@ body[data-mode="edit"] .brand-mark {
   color: #FFFFFF;
 }
 
+.result-code-badge.is-half {
+  background: var(--half-bg);
+  border-color: var(--half-border);
+  color: var(--half-ink);
+}
+
 .result-status-wrap {
   display: flex;
   flex-direction: column;
@@ -506,6 +527,10 @@ body[data-mode="edit"] .brand-mark {
 
 .result-status-text.is-collected {
   color: var(--collected-deep);
+}
+
+.result-status-text.is-half {
+  color: var(--luckin-bright);
 }
 
 .result-status-text.is-missing {
@@ -541,6 +566,12 @@ body[data-mode="edit"] .brand-mark {
 .result-btn-collect {
   background: var(--collected);
   color: #FFFFFF;
+}
+
+.result-btn-half {
+  background: var(--half-bg);
+  border: 1px solid var(--half-border);
+  color: var(--half-ink);
 }
 
 .result-btn-uncollect {
@@ -593,6 +624,12 @@ body[data-mode="edit"] .brand-mark {
   color: #FFFFFF;
 }
 
+.num-chip.is-half {
+  background: var(--half-bg);
+  border-color: var(--half-border);
+  color: var(--half-ink);
+}
+
 .num-chip:active {
   transform: scale(0.95);
 }
@@ -613,16 +650,21 @@ body[data-mode="edit"] .brand-mark {
   gap: 3px;
 }
 
+.segmented-control.segmented-control-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
 .seg-btn {
   height: 34px;
   border-radius: 9px;
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--ink-secondary);
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   transition: background-color 0.14s ease, color 0.14s ease;
 }
 
@@ -783,14 +825,15 @@ body[data-mode="edit"] .size-btn.is-active {
 .legend-items {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .legend-swatch {
@@ -807,6 +850,11 @@ body[data-mode="edit"] .size-btn.is-active {
   border-color: var(--luckin-deep);
 }
 
+.legend-swatch.is-half {
+  background: var(--half-bg);
+  border-color: var(--half-border);
+}
+
 .legend-tag {
   font-size: 0.7rem;
   font-weight: 700;
@@ -814,36 +862,79 @@ body[data-mode="edit"] .size-btn.is-active {
   background: var(--luckin-soft);
   padding: 1px 7px;
   border-radius: 999px;
+  white-space: nowrap;
 }
 
-/* 录入态本页快捷栏 */
+/* 录入态画笔切换与本页快捷栏 */
 .edit-page-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 7px 10px;
+  gap: 6px;
+  padding: 6px 8px;
   border-radius: 10px;
   background: var(--espresso-soft);
 }
 
-.edit-tip {
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: var(--espresso-deep);
+.brush-switch {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(124, 68, 30, 0.22);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.brush-btn {
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.brush-btn.is-active {
+  background: var(--espresso);
+  color: #FFFFFF;
+}
+
+.brush-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.brush-dot.is-full {
+  background: var(--luckin-blue);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+}
+
+.brush-dot.is-half {
+  background: var(--half-bg);
+  border: 1.5px solid var(--half-border);
 }
 
 .edit-btn-group {
   display: flex;
-  gap: 6px;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
 .mini-btn {
   height: 28px;
-  padding: 0 10px;
+  padding: 0 8px;
   border-radius: 7px;
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 700;
+  white-space: nowrap;
   background: var(--surface);
   color: var(--espresso);
   border: 1px solid rgba(124, 68, 30, 0.26);
@@ -932,7 +1023,36 @@ body[data-mode="edit"] .size-btn.is-active {
   font-size: 0.85rem;
 }
 
-/* 已收集状态：瑞幸经典蓝 + 顶部微光泽 + 右上角点亮标记 */
+/* 收集一半状态：浅瑞幸蓝底 + 深蓝字 + 右上角空心圆点 */
+.card-slot.is-half {
+  background: linear-gradient(180deg, #D9E6FF 0%, var(--half-bg) 100%);
+  border-color: var(--half-border);
+  color: var(--half-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.card-slot.is-half::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1.4px solid var(--luckin-blue);
+  background: transparent;
+}
+
+.card-grid.size-50 .card-slot.is-half::after,
+.card-grid.size-100 .card-slot.is-half::after {
+  top: 4px;
+  right: 4px;
+  width: 4px;
+  height: 4px;
+  border-width: 1.2px;
+}
+
+/* 已收集状态：瑞幸经典蓝 + 顶部微光泽 + 右上角拿铁金实心标记 */
 .card-slot.is-collected {
   background: linear-gradient(180deg, #092FD0 0%, #0020A6 100%);
   border-color: var(--collected-border);
@@ -960,7 +1080,7 @@ body[data-mode="edit"] .size-btn.is-active {
 }
 
 /* 录入态未选卡槽：轻虚线杯贴待填感 */
-body[data-mode="edit"] .card-slot:not(.is-collected) {
+body[data-mode="edit"] .card-slot:not(.is-collected):not(.is-half) {
   border-style: dashed;
   border-color: #B3C2E3;
   background: #FAFBFD;
@@ -1552,14 +1672,21 @@ body[data-mode="edit"] .primary-cta {
   gap: 8px;
 }
 
+.btn-row.btn-row-3 {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
 .solid-btn,
+.half-btn,
 .outline-btn,
 .danger-btn {
   height: 40px;
-  padding: 0 14px;
+  padding: 0 10px;
   border-radius: 10px;
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   font-weight: 700;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1570,6 +1697,16 @@ body[data-mode="edit"] .primary-cta {
 .solid-btn {
   background: var(--action);
   color: #FFFFFF;
+}
+
+.half-btn {
+  background: var(--half-bg);
+  border: 1.5px solid var(--half-border);
+  color: var(--half-ink);
+}
+
+.half-btn:active {
+  transform: scale(0.97);
 }
 
 .outline-btn {
@@ -1670,6 +1807,27 @@ body[data-mode="edit"] .primary-cta {
   }
   .size-btn {
     padding: 0 5.5px;
+    font-size: 0.7rem;
+  }
+  .seg-btn {
+    font-size: 0.74rem;
+    gap: 2px;
+  }
+  .seg-num {
+    font-size: 0.7rem;
+  }
+  .legend-items {
+    gap: 7px;
+  }
+  .legend-tag {
+    display: none;
+  }
+  .brush-btn {
+    padding: 0 6px;
+    font-size: 0.7rem;
+  }
+  .mini-btn {
+    padding: 0 6px;
     font-size: 0.7rem;
   }
   .pager-btn {
