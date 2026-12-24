@@ -45,7 +45,8 @@
     status: 'off', // 'off' | 'synced' | 'pending' | 'syncing' | 'error'
     errorText: '',
     inFlight: false,
-    pushTimer: null
+    pushTimer: null,
+    retryAfterAt: 0
   };
 
   let toastTimer = null;
@@ -553,7 +554,8 @@
       sync.errorText = '';
       saveSyncMeta();
       renderSyncUI();
-      scheduleAutoPush();
+      // 录入模式下合并多次点选：等点击「完成录入」或停手 15 秒后再合并成 1 次上传，防止连续录卡触发 GitHub 限流
+      scheduleAutoPush(state.mode === 'edit' ? 15000 : 2500);
     } else {
       saveSyncMeta();
     }
@@ -657,9 +659,17 @@
     }
   }
 
-  function friendlyGitHubError(status, fallback) {
+  function friendlyGitHubError(status, fallback, retryAfterSec = 0) {
+    const lower = String(fallback || '').toLowerCase();
+    const isRateLimit =
+      status === 429 ||
+      (status === 403 && (lower.includes('rate limit') || lower.includes('abuse') || retryAfterSec > 0));
+    if (isRateLimit) {
+      const waitTip = retryAfterSec > 0 ? `约 ${retryAfterSec} 秒` : '1–2 分钟';
+      return `短时间连续录卡触发了 GitHub 写入频率保护，本机记录安全无损，请等 ${waitTip}后再点「立即同步」`;
+    }
     if (status === 401) return 'Token 无效或已过期，请在 GitHub 重新生成带 gist 权限的 Token';
-    if (status === 403) return 'Token 缺少 gist 权限或请求过于频繁，请检查权限设置';
+    if (status === 403) return 'Token 缺少 gist 权限或暂时被限制，请稍后重试或检查权限设置';
     if (status === 404) return '找不到指定的云端 Gist 存档，请检查 Gist ID 是否正确';
     return fallback || `GitHub 同步请求失败（HTTP ${status}）`;
   }
@@ -684,8 +694,19 @@
       } catch {
         // 忽略
       }
-      const err = new Error(friendlyGitHubError(res.status, msg));
+      const retryHeader = parseInt(res.headers.get('retry-after') || '0', 10);
+      const remainingHeader = res.headers.get('x-ratelimit-remaining');
+      const isRateLimit =
+        res.status === 429 ||
+        remainingHeader === '0' ||
+        retryHeader > 0 ||
+        (res.status === 403 && /rate limit|abuse/i.test(msg));
+      const retryAfterSec = retryHeader > 0 ? retryHeader : (isRateLimit ? 65 : 0);
+
+      const err = new Error(friendlyGitHubError(res.status, msg, retryAfterSec));
       err.status = res.status;
+      err.isRateLimit = isRateLimit;
+      err.retryAfterSec = retryAfterSec;
       throw err;
     }
     return res.json();
@@ -726,17 +747,23 @@
     });
   }
 
-  function scheduleAutoPush() {
+  function scheduleAutoPush(delayMs = 2500) {
     if (!isSyncConfigured()) return;
     if (sync.pushTimer) clearTimeout(sync.pushTimer);
+    const cooldownWait = sync.retryAfterAt > Date.now() ? (sync.retryAfterAt - Date.now() + 500) : 0;
+    const finalDelay = Math.max(delayMs, cooldownWait);
     sync.pushTimer = setTimeout(() => {
       sync.pushTimer = null;
       syncPush({ silent: true });
-    }, 850);
+    }, finalDelay);
   }
 
   async function syncPush({ silent = false, force = false } = {}) {
     if (!isSyncConfigured() || sync.inFlight) return false;
+    if (silent && sync.retryAfterAt > Date.now()) {
+      scheduleAutoPush(1000);
+      return false;
+    }
     if (!navigator.onLine) {
       sync.status = 'pending';
       sync.errorText = '当前处于离线状态，改动已保存在本地，联网后会自动上传';
@@ -773,6 +800,7 @@
       sync.dirty = false;
       sync.status = 'synced';
       sync.errorText = '';
+      sync.retryAfterAt = 0;
       saveSyncConfig();
       saveSyncMeta();
       renderSyncUI();
@@ -781,6 +809,11 @@
     } catch (err) {
       sync.status = 'error';
       sync.errorText = err && err.message ? err.message : '上传云端失败，请稍后重试';
+      if (err && err.isRateLimit) {
+        const waitSec = err.retryAfterSec || 65;
+        sync.retryAfterAt = Date.now() + waitSec * 1000;
+        scheduleAutoPush(waitSec * 1000 + 500);
+      }
       renderSyncUI();
       if (!silent) showToast(sync.errorText);
       return false;
@@ -1108,7 +1141,7 @@
     els.tabMissingCount.textContent = String(counts.missing);
 
     if (state.mode === 'edit') {
-      const saveHint = isSyncConfigured() ? '自动云同步' : '实时保存';
+      const saveHint = isSyncConfigured() ? '完成后统一云同步' : '实时保存';
       els.editSessionNote.textContent =
         state.sessionEdits > 0 ? `本次改动 ${state.sessionEdits} · ${saveHint}` : saveHint;
     }
