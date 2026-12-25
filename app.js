@@ -58,11 +58,31 @@
   // DOM 缓存
   const els = {
     body: document.body,
+    statPill: document.getElementById('statPill'),
+    miniRingFill: document.getElementById('miniRingFill'),
+    miniRingHalf: document.getElementById('miniRingHalf'),
     collectedCount: document.getElementById('collectedCount'),
     collectedPct: document.getElementById('collectedPct'),
     progressRail: document.getElementById('progressRail'),
     progressFillHalf: document.getElementById('progressFillHalf'),
     progressFill: document.getElementById('progressFill'),
+    // 二级进度总览仪表盘
+    progressModal: document.getElementById('progressModal'),
+    progressRankSub: document.getElementById('progressRankSub'),
+    heroRingFull: document.getElementById('heroRingFull'),
+    heroRingHalf: document.getElementById('heroRingHalf'),
+    heroPctText: document.getElementById('heroPctText'),
+    heroRankBadge: document.getElementById('heroRankBadge'),
+    heroFullVal: document.getElementById('heroFullVal'),
+    heroHalfVal: document.getElementById('heroHalfVal'),
+    heroMissVal: document.getElementById('heroMissVal'),
+    heroTouchRate: document.getElementById('heroTouchRate'),
+    milestoneCurrentLabel: document.getElementById('milestoneCurrentLabel'),
+    milestoneNextLabel: document.getElementById('milestoneNextLabel'),
+    milestoneFill: document.getElementById('milestoneFill'),
+    starMapCanvas: document.getElementById('starMapCanvas'),
+    completedCenturiesBadge: document.getElementById('completedCenturiesBadge'),
+    centuryRadarGrid: document.getElementById('centuryRadarGrid'),
     syncStatusBtn: document.getElementById('syncStatusBtn'),
     syncStatusLabel: document.getElementById('syncStatusLabel'),
     editBanner: document.getElementById('editBanner'),
@@ -1300,6 +1320,13 @@
     if (els.progressFillHalf) {
       els.progressFillHalf.style.width = `${((counts.full + counts.half) / TOTAL_CARDS) * 100}%`;
     }
+    if (els.miniRingFill && els.miniRingHalf) {
+      const C = 47.12; // 2 * PI * 7.5
+      const fullRatio = counts.full / TOTAL_CARDS;
+      const touchRatio = (counts.full + counts.half) / TOTAL_CARDS;
+      els.miniRingFill.style.strokeDashoffset = String(C * (1 - fullRatio));
+      els.miniRingHalf.style.strokeDashoffset = String(C * (1 - touchRatio));
+    }
     els.progressRail.setAttribute('aria-valuenow', String(counts.full));
 
     els.tabAllCount.textContent = String(TOTAL_CARDS);
@@ -1312,6 +1339,183 @@
       els.editSessionNote.textContent =
         state.sessionEdits > 0 ? `本次改动 ${state.sessionEdits} · ${saveHint}` : saveHint;
     }
+
+    if (els.progressModal && !els.progressModal.hidden) {
+      renderProgressDashboard(false);
+    }
+  }
+
+  /* -------------------- 二级酷炫进度总览仪表盘 -------------------- */
+
+  const COLLECTOR_RANKS = [
+    { min: 0, title: '初尝小蓝杯', next: 50, nextTitle: '生椰新人' },
+    { min: 50, title: '生椰新人', next: 150, nextTitle: '拿铁收藏家' },
+    { min: 150, title: '拿铁收藏家', next: 300, nextTitle: '蓝杯猎手' },
+    { min: 300, title: '蓝杯猎手', next: 500, nextTitle: '瑞幸鉴赏家' },
+    { min: 500, title: '瑞幸鉴赏家', next: 750, nextTitle: '首席寻鹿官' },
+    { min: 750, title: '首席寻鹿官', next: 999, nextTitle: '全图鉴大师' },
+    { min: 999, title: '全图鉴大师', next: 999, nextTitle: '' }
+  ];
+
+  function getCollectorRank(fullCount) {
+    let rank = COLLECTOR_RANKS[0];
+    for (const r of COLLECTOR_RANKS) {
+      if (fullCount >= r.min) rank = r;
+    }
+    return rank;
+  }
+
+  function drawStarMapCanvas() {
+    const canvas = els.starMapCanvas;
+    if (!canvas) return;
+    const COLS = 37; // 37 × 27 = 999，严格满格无空缺
+    const ROWS = 27;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const cssW = canvas.clientWidth || 336;
+    const cssH = Math.round((cssW * ROWS) / COLS);
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const pad = 6;
+    const cellW = (cssW - pad * 2) / COLS;
+    const cellH = (cssH - pad * 2) / ROWS;
+    const gap = Math.max(1.2, Math.min(2, cellW * 0.18));
+    const boxW = Math.max(2, cellW - gap);
+    const boxH = Math.max(2, cellH - gap);
+    const radius = Math.min(2.2, boxW * 0.28);
+
+    for (let i = 0; i < TOTAL_CARDS; i++) {
+      const row = Math.floor(i / COLS);
+      const col = i % COLS;
+      const x = pad + col * cellW + gap * 0.5;
+      const y = pad + row * cellH + gap * 0.5;
+      const st = collected[i];
+
+      if (st === STATE_FULL) {
+        ctx.fillStyle = '#F7C771';
+      } else if (st === STATE_HALF) {
+        ctx.fillStyle = '#75B1FF';
+      } else {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+      }
+
+      if (ctx.roundRect) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, boxW, boxH, radius);
+        ctx.fill();
+      } else {
+        ctx.fillRect(x, y, boxW, boxH);
+      }
+    }
+  }
+
+  function renderProgressDashboard(animateEntry = false) {
+    const counts = getStateCounts(collected);
+    const fullRatio = counts.full / TOTAL_CARDS;
+    const touchRatio = (counts.full + counts.half) / TOTAL_CARDS;
+    const pct = Math.round(fullRatio * 1000) / 10;
+    const pctText = counts.full === 0 ? '0%' : (counts.full === TOTAL_CARDS ? '100%' : `${pct.toFixed(1)}%`);
+    const touchPct = (Math.round(touchRatio * 1000) / 10).toFixed(1);
+
+    const rank = getCollectorRank(counts.full);
+    els.heroPctText.textContent = pctText;
+    els.heroRankBadge.textContent = rank.title;
+    els.heroFullVal.textContent = String(counts.full);
+    els.heroHalfVal.textContent = String(counts.half);
+    els.heroMissVal.textContent = String(counts.missing);
+    els.heroTouchRate.textContent = `含半收触达 ${counts.marked}/999 (${touchPct}%)`;
+
+    els.milestoneCurrentLabel.textContent = `当前段位：${rank.title}`;
+    if (counts.full >= TOTAL_CARDS) {
+      els.progressRankSub.textContent = '001–999 瑞幸标签卡全图鉴大满贯！';
+      els.milestoneNextLabel.textContent = '已登顶 999 / 999';
+      els.milestoneFill.style.width = '100%';
+    } else {
+      const remain = rank.next - counts.full;
+      const span = Math.max(1, rank.next - rank.min);
+      const stepPct = Math.min(100, Math.max(0, ((counts.full - rank.min) / span) * 100));
+      els.progressRankSub.textContent = `距「${rank.nextTitle}」还差 ${remain} 张`;
+      els.milestoneNextLabel.textContent = `下一目标：${rank.next} 张`;
+      els.milestoneFill.style.width = `${stepPct}%`;
+    }
+
+    // 双层发光圆环扫掠动画
+    const C_FULL = 402.12; // 2 * PI * 64
+    const C_HALF = 320.44; // 2 * PI * 51
+    const applyArcs = () => {
+      els.heroRingFull.style.strokeDashoffset = String(C_FULL * (1 - fullRatio));
+      els.heroRingHalf.style.strokeDashoffset = String(C_HALF * (1 - touchRatio));
+    };
+
+    if (animateEntry) {
+      els.heroRingFull.style.transition = 'none';
+      els.heroRingHalf.style.transition = 'none';
+      els.heroRingFull.style.strokeDashoffset = String(C_FULL);
+      els.heroRingHalf.style.strokeDashoffset = String(C_HALF);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          els.heroRingFull.style.transition = '';
+          els.heroRingHalf.style.transition = '';
+          applyArcs();
+        });
+      });
+    } else {
+      applyArcs();
+    }
+
+    // 渲染十段百位雷达
+    let completedCenturies = 0;
+    const frag = document.createDocumentFragment();
+    for (let idx = 0; idx < 10; idx++) {
+      const start = idx * 100 + 1;
+      const end = Math.min(TOTAL_CARDS, (idx + 1) * 100);
+      const total = end - start + 1;
+      let cFull = 0;
+      let cHalf = 0;
+      for (let n = start; n <= end; n++) {
+        const st = collected[n - 1];
+        if (st === STATE_FULL) cFull++;
+        else if (st === STATE_HALF) cHalf++;
+      }
+      const isComplete = cFull === total;
+      if (isComplete) completedCenturies++;
+
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'radar-tile' + (isComplete ? ' is-complete' : '');
+      tile.innerHTML = `
+        <div class="radar-tile-top">
+          <span class="radar-range">${pad3(start)}–${pad3(end)}</span>
+          <span class="radar-count">${isComplete ? '★ ' : ''}${cFull}/${total}${cHalf > 0 ? `<span class="radar-half-tag">+${cHalf}半</span>` : ''}</span>
+        </div>
+        <div class="radar-bar">
+          <div class="radar-bar-half" style="width:${((cFull + cHalf) / total) * 100}%"></div>
+          <div class="radar-bar-full" style="width:${(cFull / total) * 100}%"></div>
+        </div>
+      `;
+      tile.addEventListener('click', () => {
+        closeModal(els.progressModal);
+        jumpToNumber(start, false);
+        showToast(`已定位到 ${pad3(start)}–${pad3(end)} 号段`);
+      });
+      frag.appendChild(tile);
+    }
+    els.completedCenturiesBadge.textContent = `已满 ${completedCenturies}/10 段`;
+    els.centuryRadarGrid.innerHTML = '';
+    els.centuryRadarGrid.appendChild(frag);
+
+    // 下一帧按真实宽度绘制 37×27 全图鉴星图
+    requestAnimationFrame(drawStarMapCanvas);
+  }
+
+  function openProgressDashboard() {
+    openModal(els.progressModal);
+    renderProgressDashboard(true);
   }
 
   function renderModeChrome() {
@@ -1950,6 +2154,28 @@
       if (e.key === 'Enter') els.jumpByPageBtn.click();
     });
 
+    // 顶部进度入口 -> 打开二级酷炫收集总览
+    els.statPill.addEventListener('click', openProgressDashboard);
+
+    // 999 格全景星图点击直达对应编号
+    els.starMapCanvas.addEventListener('click', (e) => {
+      const rect = els.starMapCanvas.getBoundingClientRect();
+      const pad = 6;
+      const x = e.clientX - rect.left - pad;
+      const y = e.clientY - rect.top - pad;
+      const innerW = rect.width - pad * 2;
+      const innerH = rect.height - pad * 2;
+      if (x < 0 || y < 0 || x > innerW || y > innerH) return;
+      const col = Math.min(36, Math.max(0, Math.floor((x / innerW) * 37)));
+      const row = Math.min(26, Math.max(0, Math.floor((y / innerH) * 27)));
+      const num = row * 37 + col + 1;
+      if (num >= 1 && num <= TOTAL_CARDS) {
+        closeModal(els.progressModal);
+        jumpToNumber(num, true);
+        showToast(`已定位到编号 ${pad3(num)}（${formatStateName(getCardState(num))}）`);
+      }
+    });
+
     // 顶部云同步胶囊 & 数据按钮
     els.syncStatusBtn.addEventListener('click', () => openToolsModal('sync'));
     els.openToolsBtn.addEventListener('click', () => openToolsModal('backup'));
@@ -2284,7 +2510,7 @@
         if (target) closeModal(target);
       });
     });
-    [els.jumpModal, els.toolsModal].forEach((backdrop) => {
+    [els.jumpModal, els.toolsModal, els.progressModal].forEach((backdrop) => {
       backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop) closeModal(backdrop);
       });
@@ -2312,6 +2538,7 @@
         closeModal(els.confirmModal);
         closeModal(els.jumpModal);
         closeModal(els.toolsModal);
+        closeModal(els.progressModal);
       }
     });
 

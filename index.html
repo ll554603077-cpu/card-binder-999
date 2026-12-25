@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=7" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body data-mode="browse">
   <div class="app-shell">
@@ -39,10 +39,18 @@
           </div>
         </div>
         <div class="topbar-actions">
-          <div class="stat-pill" id="statPill" aria-live="polite">
+          <button type="button" class="stat-pill stat-pill-btn" id="statPill" aria-label="查看收集进度总览" aria-live="polite">
+            <svg class="mini-ring" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+              <circle class="mini-ring-track" cx="10" cy="10" r="7.5"></circle>
+              <circle class="mini-ring-half" id="miniRingHalf" cx="10" cy="10" r="7.5" stroke-dasharray="47.12" stroke-dashoffset="47.12"></circle>
+              <circle class="mini-ring-fill" id="miniRingFill" cx="10" cy="10" r="7.5" stroke-dasharray="47.12" stroke-dashoffset="47.12"></circle>
+            </svg>
             <strong id="collectedCount">0</strong><span class="stat-total">/999</span>
             <span class="stat-pct" id="collectedPct">0%</span>
-          </div>
+            <svg class="stat-chevron" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 3.5L10.5 8 6 12.5"></path>
+            </svg>
+          </button>
           <button type="button" class="sync-pill" id="syncStatusBtn" data-sync="off" aria-label="云同步状态与设置">
             <span class="sync-dot" aria-hidden="true"></span>
             <span id="syncStatusLabel">云同步</span>
@@ -214,6 +222,131 @@
   <div class="toast" id="toast" role="status" aria-live="polite" hidden>
     <span class="toast-msg" id="toastMsg"></span>
     <button type="button" class="toast-action" id="toastActionBtn" hidden></button>
+  </div>
+
+  <!-- 弹窗 0：二级进度总览（瑞幸收藏星图仪表盘） -->
+  <div class="modal-backdrop" id="progressModal" hidden>
+    <div class="modal-sheet modal-sheet-progress" role="dialog" aria-modal="true" aria-labelledby="progressModalTitle">
+      <div class="progress-sheet-head">
+        <div class="progress-sheet-brand">
+          <span class="progress-deer-badge" aria-hidden="true">
+            <svg viewBox="0 0 36 36" width="18" height="18" fill="none">
+              <g stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15.2 13.8 C13.6 11.4, 11.4 9.5, 9.2 7"/>
+                <path d="M12.8 10.8 L12.8 7.5"/>
+                <path d="M11 9.2 L7.8 9.6"/>
+                <path d="M20.8 13.8 C22.4 11.4, 24.6 9.5, 26.8 7"/>
+                <path d="M23.2 10.8 L23.2 7.5"/>
+                <path d="M25 9.2 L28.2 9.6"/>
+              </g>
+              <path d="M13.6 15.6 L10.2 13.8 C9.4 15.8, 10.6 17.6, 13.1 18 L14.2 22.8 C15 25.8, 16.4 27.6, 18 27.6 C19.6 27.6, 21 25.8, 21.8 22.8 L22.9 18 C25.4 17.6, 26.6 15.8, 25.8 13.8 L22.4 15.6 C21.1 14.4, 19.6 13.8, 18 13.8 C16.4 13.8, 14.9 14.4, 13.6 15.6 Z" fill="currentColor"/>
+            </svg>
+          </span>
+          <div>
+            <h3 id="progressModalTitle">瑞幸标签卡 · 收集总览</h3>
+            <span class="progress-rank-sub" id="progressRankSub">距离下一段位还差 0 张</span>
+          </div>
+        </div>
+        <button type="button" class="modal-close progress-close" data-close="progressModal" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="progress-sheet-body">
+        <!-- 核心炫光双环英雄卡 -->
+        <section class="hero-vault" aria-label="总体收集进度">
+          <div class="hero-glow" aria-hidden="true"></div>
+          <div class="hero-top">
+            <div class="ring-stage">
+              <svg class="hero-ring" viewBox="0 0 160 160" width="146" height="146" aria-hidden="true">
+                <defs>
+                  <linearGradient id="goldArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#FFE1A8"/>
+                    <stop offset="50%" stop-color="#F2B45B"/>
+                    <stop offset="100%" stop-color="#D9822B"/>
+                  </linearGradient>
+                  <linearGradient id="iceArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#9AC4FF"/>
+                    <stop offset="100%" stop-color="#4A8BFF"/>
+                  </linearGradient>
+                </defs>
+                <!-- 背景轨道 -->
+                <circle class="hero-ring-track" cx="80" cy="80" r="64"></circle>
+                <circle class="hero-ring-inner-track" cx="80" cy="80" r="51"></circle>
+                <!-- 外环：已收集 + 一半总覆盖 -->
+                <circle class="hero-ring-half" id="heroRingHalf" cx="80" cy="80" r="51" stroke="url(#iceArcGrad)" stroke-dasharray="320.44" stroke-dashoffset="320.44"></circle>
+                <!-- 主外环：已集齐进度 -->
+                <circle class="hero-ring-full" id="heroRingFull" cx="80" cy="80" r="64" stroke="url(#goldArcGrad)" stroke-dasharray="402.12" stroke-dashoffset="402.12"></circle>
+              </svg>
+              <div class="ring-center">
+                <span class="ring-pct" id="heroPctText">0%</span>
+                <span class="ring-rank-pill" id="heroRankBadge">初尝小蓝杯</span>
+              </div>
+            </div>
+
+            <div class="hero-kpis">
+              <div class="kpi-row kpi-full">
+                <span class="kpi-label"><i class="kpi-dot is-gold"></i>已集齐</span>
+                <strong class="kpi-val" id="heroFullVal">0</strong>
+              </div>
+              <div class="kpi-row kpi-half">
+                <span class="kpi-label"><i class="kpi-dot is-ice"></i>收集一半</span>
+                <strong class="kpi-val" id="heroHalfVal">0</strong>
+              </div>
+              <div class="kpi-row kpi-miss">
+                <span class="kpi-label"><i class="kpi-dot is-dim"></i>还差缺卡</span>
+                <strong class="kpi-val" id="heroMissVal">999</strong>
+              </div>
+              <div class="kpi-total-note" id="heroTouchRate">总触达 0 / 999（含半收）</div>
+            </div>
+          </div>
+
+          <div class="milestone-bar-wrap">
+            <div class="milestone-bar-head">
+              <span id="milestoneCurrentLabel">当前段位：初尝小蓝杯</span>
+              <span id="milestoneNextLabel">下一目标：50 张</span>
+            </div>
+            <div class="milestone-track">
+              <div class="milestone-fill" id="milestoneFill"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 999 格全景星图矩阵 -->
+        <section class="vault-card" aria-label="999 张全景星图">
+          <div class="vault-card-head">
+            <div>
+              <h4>999 全图鉴星图</h4>
+              <span class="vault-sub">点按星图任意区域可直接跳转至对应号段</span>
+            </div>
+            <div class="star-legend">
+              <span><i class="star-dot is-gold"></i>已有</span>
+              <span><i class="star-dot is-ice"></i>一半</span>
+            </div>
+          </div>
+          <div class="starmap-wrap">
+            <canvas id="starMapCanvas" class="starmap-canvas" width="370" height="270" aria-label="001至999全图鉴星图"></canvas>
+            <div class="starmap-axis">
+              <span>001</span>
+              <span>250</span>
+              <span>500</span>
+              <span>750</span>
+              <span>999</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 十段百位号段进度雷达 -->
+        <section class="vault-card" aria-label="百位号段进度">
+          <div class="vault-card-head">
+            <div>
+              <h4>百位号段雷达</h4>
+              <span class="vault-sub">点选任意号段即可跳回卡册定位</span>
+            </div>
+            <span class="vault-badge" id="completedCenturiesBadge">已满 0/10 段</span>
+          </div>
+          <div class="century-radar-grid" id="centuryRadarGrid"></div>
+        </section>
+      </div>
+    </div>
   </div>
 
   <!-- 弹窗 1：页码/编号快速跳转 -->
@@ -460,6 +593,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=7"></script>
+  <script src="./app.js?v=8"></script>
 </body>
 </html>
