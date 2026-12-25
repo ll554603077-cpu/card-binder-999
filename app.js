@@ -7,6 +7,7 @@
   const STATE_HALF = 1; // 收集一半（浅色）
   const STATE_FULL = 2; // 已收集（深蓝）
   const STORAGE_KEY_DATA = 'card_binder_999_bits_v1';
+  const STORAGE_KEY_LAST_NONEMPTY = 'card_binder_999_last_nonempty_v1';
   const STORAGE_KEY_PREFS = 'card_binder_999_prefs_v1';
   const STORAGE_KEY_SYNC_CFG = 'card_binder_999_gist_cfg_v1';
   const STORAGE_KEY_SYNC_META = 'card_binder_999_sync_meta_v1';
@@ -128,11 +129,16 @@
     syncErrorMsg: document.getElementById('syncErrorMsg'),
     syncNowBtn: document.getElementById('syncNowBtn'),
     copyPairingCodeBtn: document.getElementById('copyPairingCodeBtn'),
+    loadRevisionsBtn: document.getElementById('loadRevisionsBtn'),
+    revisionsList: document.getElementById('revisionsList'),
     forcePullBtn: document.getElementById('forcePullBtn'),
     forcePushBtn: document.getElementById('forcePushBtn'),
     disconnectSyncBtn: document.getElementById('disconnectSyncBtn'),
     // 本地备份与批量面板
     storageStatusBanner: document.getElementById('storageStatusBanner'),
+    localSnapshotBlock: document.getElementById('localSnapshotBlock'),
+    localSnapshotHint: document.getElementById('localSnapshotHint'),
+    restoreLocalSnapshotBtn: document.getElementById('restoreLocalSnapshotBtn'),
     backupCodePreview: document.getElementById('backupCodePreview'),
     copyBackupCodeBtn: document.getElementById('copyBackupCodeBtn'),
     downloadJsonBtn: document.getElementById('downloadJsonBtn'),
@@ -527,8 +533,16 @@
 
   function saveData(options = {}) {
     const { fromCloud = false, cloudUpdatedAt = 0 } = options;
+    const encoded = encodeBackupCode(collected);
+    const counts = getStateCounts(collected);
     try {
-      localStorage.setItem(STORAGE_KEY_DATA, encodeBackupCode(collected));
+      localStorage.setItem(STORAGE_KEY_DATA, encoded);
+      if (counts.marked > 0) {
+        localStorage.setItem(
+          STORAGE_KEY_LAST_NONEMPTY,
+          JSON.stringify({ savedAt: Date.now(), code: encoded })
+        );
+      }
       state.storageAvailable = true;
     } catch {
       state.storageAvailable = false;
@@ -659,6 +673,126 @@
     }
   }
 
+  function hasUnreadableCloudFile(gistObj) {
+    if (!gistObj || !gistObj.files) return false;
+    const file = gistObj.files[GIST_FILENAME];
+    return Boolean(file && typeof file.content === 'string' && file.content.trim().length > 0);
+  }
+
+  async function fetchGistCommits(token, gistId) {
+    return gistRequest(`${GIST_API_BASE}/${encodeURIComponent(gistId)}/commits?per_page=15`, token, { method: 'GET' });
+  }
+
+  async function fetchGistRevision(token, gistId, sha) {
+    return gistRequest(`${GIST_API_BASE}/${encodeURIComponent(gistId)}/${encodeURIComponent(sha)}`, token, { method: 'GET' });
+  }
+
+  function formatFullDateTime(ts) {
+    if (!ts) return '未知时间';
+    const d = new Date(ts);
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${mo}-${da} ${hh}:${mm}`;
+  }
+
+  async function loadCloudRevisions() {
+    if (!isSyncConfigured()) return;
+    els.loadRevisionsBtn.disabled = true;
+    els.loadRevisionsBtn.textContent = '正在读取 GitHub 历史版本…';
+    els.revisionsList.hidden = false;
+    els.revisionsList.innerHTML = '<p class="revision-empty">正在拉取历史快照，请稍候…</p>';
+
+    try {
+      const commits = await fetchGistCommits(sync.token, sync.gistId);
+      if (!Array.isArray(commits) || commits.length === 0) {
+        els.revisionsList.innerHTML = '<p class="revision-empty">暂未找到云端历史版本。</p>';
+        return;
+      }
+
+      const slice = commits.slice(0, 12);
+      const settled = await Promise.all(
+        slice.map(async (c) => {
+          try {
+            const revGist = await fetchGistRevision(sync.token, sync.gistId, c.version);
+            const parsed = parseCloudGistFile(revGist);
+            if (!parsed) return null;
+            return {
+              sha: c.version,
+              committedAt: Date.parse(c.committed_at || '') || parsed.updatedAt,
+              counts: getStateCounts(parsed.bits),
+              bits: parsed.bits
+            };
+          } catch {
+            return null;
+          }
+        })
+      );
+
+      const valid = settled.filter(Boolean);
+      if (valid.length === 0) {
+        els.revisionsList.innerHTML = '<p class="revision-empty">未解析到可恢复的历史快照。</p>';
+        return;
+      }
+
+      let maxMarked = 0;
+      for (const r of valid) {
+        if (r.counts.marked > maxMarked) maxMarked = r.counts.marked;
+      }
+
+      els.revisionsList.innerHTML = '';
+      for (const rev of valid) {
+        const isBest = maxMarked > 0 && rev.counts.marked === maxMarked;
+        const row = document.createElement('div');
+        row.className = 'revision-item' + (isBest ? ' is-best' : '');
+
+        const meta = document.createElement('div');
+        meta.className = 'revision-meta';
+
+        const countsEl = document.createElement('span');
+        countsEl.className = 'revision-counts';
+        countsEl.textContent = `${formatCountsSummary(rev.counts)}${isBest ? ' · 最多记录' : ''}`;
+
+        const timeEl = document.createElement('span');
+        timeEl.className = 'revision-time';
+        timeEl.textContent = `${formatFullDateTime(rev.committedAt)} · #${rev.sha.slice(0, 7)}`;
+
+        meta.appendChild(countsEl);
+        meta.appendChild(timeEl);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'revision-restore-btn';
+        btn.textContent = '恢复此版';
+        btn.addEventListener('click', () => {
+          askConfirm(
+            '确认恢复此历史版本？',
+            `将恢复到 ${formatFullDateTime(rev.committedAt)} 的云端快照（${formatCountsSummary(rev.counts)}），并自动同步回云端。`,
+            '确认恢复',
+            async () => {
+              collected = new Uint8Array(rev.bits);
+              saveData();
+              renderAll();
+              refreshToolsModal();
+              await syncPush({ silent: false, force: true });
+              showToast(`已恢复到历史版本：${formatCountsSummary(rev.counts)}`);
+            }
+          );
+        });
+
+        row.appendChild(meta);
+        row.appendChild(btn);
+        els.revisionsList.appendChild(row);
+      }
+    } catch (err) {
+      els.revisionsList.innerHTML = `<p class="revision-empty">${err && err.message ? err.message : '拉取历史版本失败，请稍后重试'}</p>`;
+    } finally {
+      els.loadRevisionsBtn.disabled = false;
+      els.loadRevisionsBtn.textContent = '刷新云端历史版本';
+    }
+  }
+
   function friendlyGitHubError(status, fallback, retryAfterSec = 0) {
     const lower = String(fallback || '').toLowerCase();
     const isRateLimit =
@@ -777,12 +911,20 @@
     renderSyncUI();
 
     try {
-      // 非强制覆盖时，先轻查一次远端避免覆盖另一台设备刚刚更新的数据
-      if (!force && sync.lastCloudUpdatedAt > 0) {
+      const localCounts = getStateCounts(collected);
+      // 非强制覆盖时，检查远端：防止覆盖另一台设备的更新，也防止空本机误清空云端
+      if (!force && (sync.lastCloudUpdatedAt > 0 || localCounts.marked === 0)) {
         const remoteGist = await fetchBinderGist(sync.token, sync.gistId);
         if (remoteGist.html_url) sync.htmlUrl = remoteGist.html_url;
         const remote = parseCloudGistFile(remoteGist);
-        if (remote && remote.updatedAt > sync.lastCloudUpdatedAt && !bitsEqual(remote.bits, collected)) {
+        if (!remote && hasUnreadableCloudFile(remoteGist)) {
+          throw new Error('云端存档格式较新，请刷新页面更新到最新版后再同步（已阻止覆盖）');
+        }
+        if (
+          remote &&
+          !bitsEqual(remote.bits, collected) &&
+          (remote.updatedAt > sync.lastCloudUpdatedAt || (localCounts.marked === 0 && remote.marked > 0))
+        ) {
           sync.inFlight = false;
           sync.status = 'pending';
           renderSyncUI();
@@ -841,17 +983,28 @@
       saveSyncConfig();
 
       const remote = parseCloudGistFile(remoteGist);
+      const localCounts = getStateCounts(collected);
       if (!remote) {
-        // 云端 Gist 存在但尚未写入有效数据：直接推送本机数据
-        sync.inFlight = false;
-        return await syncPush({ silent, force: true });
+        // 关键保护：如果云端文件存在但当前页面解析不了（例如新版格式），严禁强制覆盖！
+        if (hasUnreadableCloudFile(remoteGist)) {
+          throw new Error('云端存档格式较新，请刷新页面更新到最新版后再同步（已保护云端数据不被覆盖）');
+        }
+        if (localCounts.marked > 0) {
+          sync.inFlight = false;
+          return await syncPush({ silent, force: true });
+        }
+        sync.status = 'synced';
+        sync.lastSyncedAt = Date.now();
+        saveSyncMeta();
+        renderSyncUI();
+        return true;
       }
 
       if (forceCloud) {
         collected = remote.bits;
         saveData({ fromCloud: true, cloudUpdatedAt: remote.updatedAt });
         renderAll();
-        if (!silent) showToast(`已从云端恢复 ${remote.count} 个编号`);
+        if (!silent) showToast(`已从云端恢复${formatCountsSummary(getStateCounts(remote.bits))}`);
         return true;
       }
 
@@ -871,7 +1024,7 @@
 
       // 两端内容不一致：检查是否本机有未同步修改
       if (sync.dirty) {
-        if (remote.updatedAt <= sync.lastCloudUpdatedAt) {
+        if (remote.updatedAt <= sync.lastCloudUpdatedAt && !(localCounts.marked === 0 && remote.marked > 0)) {
           sync.inFlight = false;
           return await syncPush({ silent, force: true });
         }
@@ -883,12 +1036,22 @@
         return false;
       }
 
-      // 本机无未上传改动：谁新听谁的（新设备 localUpdatedAt===0 自动拉云端）
+      // 本机无未上传改动：但绝不允许云端突然把本机大量记录静默清零/大幅缩水，改弹确认框
       if (remote.updatedAt >= sync.localUpdatedAt) {
+        const isSuspiciousDrop =
+          localCounts.marked > 0 &&
+          (remote.marked === 0 || (localCounts.marked >= 5 && remote.marked <= localCounts.marked - 5));
+        if (isSuspiciousDrop) {
+          sync.inFlight = false;
+          sync.status = 'pending';
+          renderSyncUI();
+          openConflictDialog(remote);
+          return false;
+        }
         collected = remote.bits;
         saveData({ fromCloud: true, cloudUpdatedAt: remote.updatedAt });
         renderAll();
-        if (!silent) showToast(`已同步云端最新记录（${remote.count} / 999）`);
+        if (!silent) showToast(`已同步云端最新记录（${formatCountsSummary(getStateCounts(remote.bits))}）`);
         return true;
       } else {
         sync.inFlight = false;
@@ -974,6 +1137,10 @@
       els.pairingCodeInput.value = '';
 
       if (!remote) {
+        if (hasUnreadableCloudFile(targetGist)) {
+          showToast('云端存档格式较新，请刷新页面后再试（未覆盖云端）');
+          return;
+        }
         await syncPush({ silent: false, force: true });
         return;
       }
@@ -1560,6 +1727,25 @@
       els.storageStatusBanner.textContent =
         '注意：当前浏览器处于隐私模式或限制了本地存储，建议开启云同步或在离开前复制备份码。';
     }
+    // 如果当前为空但本机留有非空历史快照，显示一键找回入口
+    try {
+      const snapRaw = localStorage.getItem(STORAGE_KEY_LAST_NONEMPTY);
+      const curCounts = getStateCounts(collected);
+      if (snapRaw && curCounts.marked === 0) {
+        const snap = JSON.parse(snapRaw);
+        const snapBits = snap && snap.code ? decodeBackupCode(snap.code) : null;
+        if (snapBits && getStateCounts(snapBits).marked > 0) {
+          els.localSnapshotBlock.hidden = false;
+          els.localSnapshotHint.textContent = `保留有 ${formatFullDateTime(snap.savedAt)} 的记录（${formatCountsSummary(getStateCounts(snapBits))}）`;
+        } else {
+          els.localSnapshotBlock.hidden = true;
+        }
+      } else {
+        els.localSnapshotBlock.hidden = true;
+      }
+    } catch {
+      els.localSnapshotBlock.hidden = true;
+    }
     updateBatchPreview();
   }
 
@@ -1808,6 +1994,29 @@
       if (!isSyncConfigured()) return;
       const code = encodePairingCode(sync.token, sync.gistId);
       copyTextToClipboard(code, '配对码已复制，发到手机微信文件传输助手粘贴即可连接');
+    });
+
+    els.loadRevisionsBtn.addEventListener('click', () => {
+      loadCloudRevisions();
+    });
+
+    els.restoreLocalSnapshotBtn.addEventListener('click', () => {
+      try {
+        const snapRaw = localStorage.getItem(STORAGE_KEY_LAST_NONEMPTY);
+        const snap = snapRaw ? JSON.parse(snapRaw) : null;
+        const snapBits = snap && snap.code ? decodeBackupCode(snap.code) : null;
+        if (!snapBits) {
+          showToast('未找到可用的本机快照');
+          return;
+        }
+        collected = snapBits;
+        saveData();
+        renderAll();
+        refreshToolsModal();
+        showToast(`已恢复本机快照（${formatCountsSummary(getStateCounts(collected))}）`);
+      } catch {
+        showToast('恢复本机快照失败');
+      }
     });
 
     els.forcePullBtn.addEventListener('click', () => {

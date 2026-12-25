@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body data-mode="browse">
   <div class="app-shell">
@@ -322,6 +322,15 @@
             <button type="button" class="outline-btn" id="copyPairingCodeBtn">复制手机配对码</button>
           </div>
 
+          <div class="tool-block">
+            <div class="tool-block-head">
+              <h4>云端历史版本找回</h4>
+              <span class="tool-hint">GitHub 会自动保存历次同步快照，若误清空或覆写可一键恢复</span>
+            </div>
+            <button type="button" class="outline-btn" id="loadRevisionsBtn">查看云端历史版本</button>
+            <div class="revisions-list" id="revisionsList" hidden></div>
+          </div>
+
           <div class="info-banner">
             <strong>跨设备配对提示：</strong>点击「复制手机配对码」，通过微信「文件传输助手」发到另一台设备并粘贴即可自动同步。配对码内含私密 Token，请勿分享给他人。
           </div>
@@ -344,6 +353,14 @@
       <div class="modal-body" id="panelBackup" hidden>
         <div class="info-banner" id="storageStatusBanner">
           数据自动保存在当前浏览器本地。离线时也可正常录卡；更换设备时可通过云同步或下方备份码迁移。
+        </div>
+
+        <div class="tool-block" id="localSnapshotBlock" hidden>
+          <div class="tool-block-head">
+            <h4>本机上次非空快照</h4>
+            <span class="tool-hint" id="localSnapshotHint">检测到本机保留有清空前的记录</span>
+          </div>
+          <button type="button" class="solid-btn" id="restoreLocalSnapshotBtn">一键恢复本机快照</button>
         </div>
 
         <div class="tool-block">
@@ -443,6 +460,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=6"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>

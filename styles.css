@@ -1530,6 +1530,72 @@ body[data-mode="edit"] .primary-cta {
   background: var(--danger-soft);
 }
 
+/* 云端历史版本列表 */
+.revisions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.revision-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.revision-item.is-best {
+  border-color: var(--luckin-blue);
+  background: var(--luckin-soft);
+}
+
+.revision-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.revision-counts {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.revision-time {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.revision-restore-btn {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--luckin-blue);
+  color: #FFFFFF;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.revision-restore-btn:active {
+  transform: scale(0.96);
+}
+
+.revision-empty {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin: 2px 0;
+}
+
 #conflictModal {
   align-items: center;
   padding: 18px;
